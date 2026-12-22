@@ -1,0 +1,30 @@
+# Dependabot: weekly pull requests for outdated dependencies.
+# https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  # requirements.txt and requirements-dev.txt. Dependabot only bumps
+  # versions that are pinned there (e.g. Pillow==12.0.0).
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    groups:
+      python-packages:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # actions used in .github/workflows/
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions:
+        patterns: ["*"]
