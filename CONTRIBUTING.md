@@ -3,6 +3,8 @@
 Thanks for your interest in improving promptpix. Bug reports, fixes, docs and
 new ideas are all welcome.
 
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Reporting a bug or asking for a feature
 
 Open an [issue](https://github.com/robertohuru/promptpix/issues). For a bug,
