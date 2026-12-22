@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
 ### Changed
 
 - When Windows blocks sd-cli (Smart App Control, App Control for Business
@@ -47,5 +49,6 @@ First release.
   `.env`.
 - README, `.env.example`, MIT license, and generated example images.
 
-[Unreleased]: https://github.com/robertohuru/promptpix/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/robertohuru/promptpix/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/robertohuru/promptpix/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/robertohuru/promptpix/releases/tag/v0.1.0
