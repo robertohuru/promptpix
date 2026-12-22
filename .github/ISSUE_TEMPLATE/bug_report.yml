@@ -1,0 +1,48 @@
+name: Bug report
+description: Something doesn't work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Please don't attach private photos:
+        a small public or generated image that shows the problem is enough.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: The command you ran and its full output.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Output of `python promptpix.py --list-devices`
+      render: text
+  - type: input
+    id: sd-cli
+    attributes:
+      label: sd-cli version
+      description: The commit from `sd-cli --version`, if the problem is in an edit.
+      placeholder: e.g. bb0f1a6
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Windows version, Python version and GPU (if any).
+      placeholder: e.g. Windows 11, Python 3.12.1, NVIDIA RTX 3060 12 GB
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: promptpix version
+      description: A release tag (e.g. v0.1.0) or a commit hash.

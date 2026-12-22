@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup and troubleshooting
+    url: https://github.com/robertohuru/promptpix#troubleshooting
+    about: Common problems with init, downloads and GPUs are covered in the README.
