@@ -181,7 +181,9 @@ and asks `Download them now (promptpix.py init)? [Y/n]`.
 - **Disk space** is checked before anything is downloaded. init stops if the drive lacks room for
   the files it still needs.
 - **Checksums:** every file is checked against the SHA-256 that GitHub (sd-cli zips) or Hugging Face
-  (models) publish. A file that fails the check is deleted, and init stops.
+  (models) publish. A file that fails the check is deleted, and init stops. If no SHA-256 is
+  published for a file, init prints a yellow warning before downloading it, because that file
+  can't be verified. Press Ctrl+C to stop if you don't want to continue.
 - **Interrupted downloads resume.** Downloads first go to a `.part` file: next to the model, or for
   sd-cli zips in a `.downloads` folder next to the sd-cli folder (by default `tools\.downloads\`). Run init again to continue where it stopped.
 - **Nothing installed is replaced** unless you pass `--update`; see below.

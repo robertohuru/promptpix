@@ -169,6 +169,9 @@ def download(item: Item):
     """Download item.url to item.dest, resuming a .part file if present."""
     if item.dest.exists():
         return
+    if not item.sha256:
+        click.secho(f"  warning: no SHA-256 is published for {item.label}, "
+                    "so it can't be verified after download.", fg="yellow")
     item.dest.parent.mkdir(parents=True, exist_ok=True)
     part = item.dest.with_name(item.dest.name + ".part")
     have = part.stat().st_size if part.exists() else 0

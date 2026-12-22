@@ -134,11 +134,29 @@ def test_complete_part_file_is_only_verified(server, tmp_path):
     assert it.dest.read_bytes() == DATA
 
 
-def test_no_checksum_still_downloads(server, tmp_path):
+def test_no_checksum_still_downloads_with_a_warning(server, tmp_path,
+                                                   capsys):
     server.files["https://x/file.bin"] = DATA
     it = item(tmp_path, sha=None, size=0)
     installer.download(it)
     assert it.dest.read_bytes() == DATA
+    out = capsys.readouterr().out
+    assert "warning: no SHA-256 is published for file.bin" in out
+    assert "checking" not in out
+
+
+def test_verified_download_has_no_warning(server, tmp_path, capsys):
+    server.files["https://x/file.bin"] = DATA
+    installer.download(item(tmp_path))
+    assert "warning" not in capsys.readouterr().out
+
+
+def test_existing_file_without_checksum_has_no_warning(tmp_path, capsys):
+    it = item(tmp_path, sha=None)
+    it.dest.parent.mkdir(parents=True)
+    it.dest.write_bytes(b"already here")
+    installer.download(it)
+    assert "warning" not in capsys.readouterr().out
 
 
 # ---- disk space -------------------------------------------------------------

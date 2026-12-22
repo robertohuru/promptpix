@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `init` warns before downloading a file that has no published SHA-256,
+  because it can't be verified after the download.
+
 ## [0.1.1] - 2026-12-22
 
 ### Changed
