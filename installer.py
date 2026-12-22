@@ -1,6 +1,6 @@
 """Download stable-diffusion.cpp (sd-cli) and the FLUX.2 Klein 4B model files.
 
-Used by `sd_edit.py init`. Downloads resume after an interruption (from a
+Used by `imagetool.py init`. Downloads resume after an interruption (from a
 .part file) and are checked against the SHA-256 that GitHub/Hugging Face
 publish. Nothing that already exists is downloaded again.
 """

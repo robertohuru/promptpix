@@ -22,7 +22,7 @@ but slowly: each image takes several minutes.
    paths to `.env`:
 
    ```powershell
-   python sd_edit.py init
+   python imagetool.py init
    ```
 
    init asks where to put things. The defaults are `tools\stable-diffusion.cpp` and
@@ -39,7 +39,7 @@ but slowly: each image takes several minutes.
    See [The init command](#the-init-command) for its options, what it asks, and troubleshooting.
 
    You don't have to run `init` first. If `SD_CLI` or `SD_MODELS` is unset or points at missing
-   files, `sd_edit.py` lists what is missing and offers to run `init`, then carries on with the edit.
+   files, `imagetool.py` lists what is missing and offers to run `init`, then carries on with the edit.
 
    To install by hand instead, put `sd-cli.exe` and the three model files anywhere and set
    `SD_CLI` and `SD_MODELS` in `.env`.
@@ -50,46 +50,50 @@ but slowly: each image takes several minutes.
 
    | Variable | Used by | Meaning |
    |---|---|---|
-   | `SD_CLI` | sd_edit.py | Path to `sd-cli.exe` (CPU build). Default: `tools\stable-diffusion.cpp\sd-cli.exe` |
-   | `SD_MODELS` | sd_edit.py | Folder that holds the three model files. Default: `models\flux2-klein` |
-   | `SD_CLI_GPU` | sd_edit.py | Optional: `sd-cli.exe` from a CUDA or Vulkan build |
-   | `SD_DEVICE` | sd_edit.py | Default for `--device` (`auto`) |
-   | `SD_MIN_VRAM_GB` | sd_edit.py | VRAM a GPU needs to be picked automatically (6) |
-   | `SD_THREADS` | sd_edit.py | CPU threads for sd-cli. Default: all logical cores |
-   | `INPUT_DIR` / `OUTPUT_DIR` | sd_edit.py | Default `-i` / `-o` (`data/inputs`, `data/outputs`) |
+   | `SD_CLI` | imagetool.py | Path to `sd-cli.exe` (CPU build). Default: `tools\stable-diffusion.cpp\sd-cli.exe` |
+   | `SD_MODELS` | imagetool.py | Folder that holds the three model files. Default: `models\flux2-klein` |
+   | `SD_CLI_GPU` | imagetool.py | Optional: `sd-cli.exe` from a CUDA or Vulkan build |
+   | `SD_DEVICE` | imagetool.py | Default for `--device` (`auto`) |
+   | `SD_MIN_VRAM_GB` | imagetool.py | VRAM a GPU needs to be picked automatically (6) |
+   | `SD_THREADS` | imagetool.py | CPU threads for sd-cli. Default: all logical cores |
+   | `INPUT_DIR` / `OUTPUT_DIR` | imagetool.py | Default `-i` / `-o` (`data/inputs`, `data/outputs`) |
    | `DOWNLOAD_DIR` | helpers/download.py | Where downloaded photos go (`data/inputs`) |
    | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | helpers/download.py | Postgres connection |
-   | `GITHUB_TOKEN` | sd_edit.py init | Optional. Without a token, GitHub allows 60 release checks an hour |
+   | `GITHUB_TOKEN` | imagetool.py init | Optional. Without a token, GitHub allows 60 release checks an hour |
 
    **Relative paths in `.env` count from the project folder**, so the scripts work from any current
    folder. Paths you type on the command line (`-i`, `-o`) count from where you are, as usual.
 
 ## Usage
 
+`imagetool.cmd` runs the script with the project's `.venv`, so instead of
+`python imagetool.py ...` you can type `imagetool ...` in this folder (`.\imagetool ...` in
+PowerShell). Add the project folder to your `PATH` to use it from anywhere.
+
 ```powershell
 # Every image in data\inputs -> data\outputs\<name>_edited.png
-python sd_edit.py "remove watermarks"
+python imagetool.py "remove watermarks"
 
 # One image -> data\outputs\photo_edited.png (or pass -o with a file name or folder)
-python sd_edit.py "make the sweater red" -i photo.jpg
-python sd_edit.py "make the sweater red" -i photo.jpg -o edited.png
+python imagetool.py "make the sweater red" -i photo.jpg
+python imagetool.py "make the sweater red" -i photo.jpg -o edited.png
 
 # A folder, with results in another folder
-python sd_edit.py "make the sweater red" -i C:\photos -o C:\photos_out
+python imagetool.py "make the sweater red" -i C:\photos -o C:\photos_out
 
 # All images in a folder used together as references for ONE result
-python sd_edit.py "put the person from image 1 in the scene from image 2" -i C:\photos --combine -o result.png
+python imagetool.py "put the person from image 1 in the scene from image 2" -i C:\photos --combine -o result.png
 
 # No prompt: you are asked for it
-python sd_edit.py -i photo.jpg
+python imagetool.py -i photo.jpg
 
 # Download sd-cli and the models (first-time setup; safe to run again)
-python sd_edit.py init
+python imagetool.py init
 ```
 
 Run interactively, the tool asks for a missing prompt, confirms before a batch starts, and asks
 before it uses a weak GPU. `-y` skips every question and uses the defaults. The tool also never asks
-when its input is piped or it runs from a scheduled task. `python sd_edit.py -h` lists all options.
+when its input is piped or it runs from a scheduled task. `python imagetool.py -h` lists all options.
 
 | Option | Default | Notes |
 |---|---|---|
@@ -110,7 +114,7 @@ per step at 256 px. Other busy programs can make a run 2 to 4 times slower.
 
 ## The init command
 
-`python sd_edit.py init` gets everything `sd_edit.py` needs and saves the locations in `.env`.
+`python imagetool.py init` gets everything `imagetool.py` needs and saves the locations in `.env`.
 It only downloads what is missing, so you can run it again at any time. On a complete setup,
 it checks everything and changes nothing.
 
@@ -144,7 +148,7 @@ the default shown in brackets.
 ### Example: first run on a new PC
 
 ```text
-> python sd_edit.py init
+> python imagetool.py init
 sd-cli (stable-diffusion.cpp, CPU build)
   Install sd-cli into [B:\Software\ImageTool\tools\stable-diffusion.cpp]:
   sd-master-9c4cbc6-bin-win-cpu-x64.zip  [####################################]  100%
@@ -158,13 +162,13 @@ Model files
   all model files present in B:\Software\ImageTool\models\flux2-klein
 Save SD_CLI, SD_MODELS to B:\Software\ImageTool\.env? [Y/n]:
 Saved to B:\Software\ImageTool\.env
-Ready. Try: python sd_edit.py "remove watermarks" -i photo.jpg
+Ready. Try: python imagetool.py "remove watermarks" -i photo.jpg
 ```
 
-### Started from sd_edit.py
+### Started from imagetool.py
 
-When `SD_CLI` or `SD_MODELS` is unset or points at missing files, `sd_edit.py` lists what is missing
-and asks `Download them now (sd_edit.py init)? [Y/n]`.
+When `SD_CLI` or `SD_MODELS` is unset or points at missing files, `imagetool.py` lists what is missing
+and asks `Download them now (imagetool.py init)? [Y/n]`.
 - **Yes:** init runs as above, and then your edit continues.
 - **No:** it stops with a hint.
 - **No terminal** (`-y`, piped input, or a scheduled task): it never downloads on its own. It stops
@@ -187,10 +191,10 @@ latest stable-diffusion.cpp release. If it's older, init reports this and sugges
 
 ```text
   already installed: B:\AI\tools\stable-diffusion.cpp\sd-cli.exe (96eeca1)
-  a newer release is out (9c4cbc6); run `python sd_edit.py init --update`
+  a newer release is out (9c4cbc6); run `python imagetool.py init --update`
 ```
 
-`python sd_edit.py init --update` replaces outdated builds, the CPU build and the GPU build alike:
+`python imagetool.py init --update` replaces outdated builds, the CPU build and the GPU build alike:
 
 1. The new build is downloaded and unpacked next to the old one, as `<folder>.new`.
 2. The old folder is renamed to `<folder>.<old version>`, for example `stable-diffusion.cpp.96eeca1`.
@@ -221,8 +225,8 @@ sd-cli can only use the hardware its build supports, and the CPU build supports 
 `init` handles this. When it finds a dedicated GPU, it offers the matching build: CUDA for NVIDIA,
 Vulkan for others. It installs that build next to the CPU build (`tools\stable-diffusion.cpp-cuda`
 or `-vulkan`) and sets `SD_CLI_GPU`. An integrated GPU gets no GPU build, because it is rarely faster
-than the CPU. To force a build, use `python sd_edit.py init --gpu cuda` (or `vulkan`). Then run
-`python sd_edit.py --list-devices` to see what sd-cli can use.
+than the CPU. To force a build, use `python imagetool.py init --gpu cuda` (or `vulkan`). Then run
+`python imagetool.py --list-devices` to see what sd-cli can use.
 
 `--device auto` (the default) uses a GPU only when it is likely to beat the CPU: a dedicated GPU
 with at least `SD_MIN_VRAM_GB` (6 GB) of VRAM. When there are several, CUDA is preferred over Vulkan,

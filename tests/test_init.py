@@ -7,7 +7,7 @@ import pytest
 
 import devices
 import installer
-import sd_edit
+import imagetool
 
 
 class Versions:
@@ -54,8 +54,8 @@ def no_gpu(monkeypatch):
 
 @pytest.fixture
 def env_file():
-    sd_edit.ENV_FILE.write_text("# test .env\nDB_PASSWORD=keep-me\n")
-    return sd_edit.ENV_FILE
+    imagetool.ENV_FILE.write_text("# test .env\nDB_PASSWORD=keep-me\n")
+    return imagetool.ENV_FILE
 
 
 def env_values(path):
@@ -64,8 +64,8 @@ def env_values(path):
 
 
 def test_env_file_is_never_the_real_one():
-    assert sd_edit.ENV_FILE.name == "test.env"
-    assert sd_edit.ENV_FILE.parent != sd_edit.PROJECT
+    assert imagetool.ENV_FILE.name == "test.env"
+    assert imagetool.ENV_FILE.parent != imagetool.PROJECT
 
 
 # ---- init on its own --------------------------------------------------------
@@ -93,16 +93,16 @@ def test_init_installs_and_saves(invoke, installs, no_gpu, env_file,
     assert values["DB_PASSWORD"] == "keep-me"        # other lines kept
     assert "SD_CLI_GPU" not in values
     # the running process uses the new paths at once
-    assert sd_edit.SD_CLI == str(sd_dir / "sd-cli.exe")
-    assert sd_edit.missing_setup() == []
+    assert imagetool.SD_CLI == str(sd_dir / "sd-cli.exe")
+    assert imagetool.missing_setup() == []
 
 
 def test_init_creates_env_file_when_missing(invoke, installs, no_gpu,
                                             tmp_path):
-    assert not sd_edit.ENV_FILE.exists()
+    assert not imagetool.ENV_FILE.exists()
     invoke(["init", "-y", "--sd-dir", str(tmp_path / "sd"),
             "--models-dir", str(tmp_path / "m")])
-    assert "SD_CLI" in env_values(sd_edit.ENV_FILE)
+    assert "SD_CLI" in env_values(imagetool.ENV_FILE)
 
 
 def test_init_twice_installs_once(invoke, installs, no_gpu, env_file,
@@ -137,7 +137,7 @@ def test_declining_save_keeps_env_but_uses_paths(invoke, installs, no_gpu,
                      "--models-dir", str(tmp_path / "m")], input="n\n")
     assert result.exit_code == 0, result.output
     assert env_file.read_text() == before
-    assert sd_edit.SD_CLI == str(tmp_path / "sd" / "sd-cli.exe")
+    assert imagetool.SD_CLI == str(tmp_path / "sd" / "sd-cli.exe")
 
 
 # ---- GPU builds -------------------------------------------------------------
@@ -188,7 +188,7 @@ def test_gpu_option(invoke, ready, installs, monkeypatch, option, built):
     builds = [c[1] for c in installs if c[0] == "build"]
     assert builds == ([built] if built else [])
     if built:
-        assert sd_edit.SD_CLI_GPU.endswith(
+        assert imagetool.SD_CLI_GPU.endswith(
             os.path.join(f"sd-{built}", "sd-cli.exe"))
 
 
@@ -197,12 +197,12 @@ def test_gpu_option(invoke, ready, installs, monkeypatch, option, built):
 @pytest.fixture
 def broken(sd_runs):
     """isolate's default: SD_CLI and SD_MODELS point at nothing."""
-    assert sd_edit.missing_setup()
+    assert imagetool.missing_setup()
     return sd_runs
 
 
 def test_missing_setup_lists_everything(broken):
-    missing = sd_edit.missing_setup()
+    missing = imagetool.missing_setup()
     assert len(missing) == 4                       # sd-cli + 3 models
     assert missing[0].startswith("sd-cli")
 
@@ -210,7 +210,7 @@ def test_missing_setup_lists_everything(broken):
 def test_missing_setup_without_terminal(invoke, broken, installs, photo):
     result = invoke(["fix", "-i", str(photo)])
     assert result.exit_code == 1
-    assert "Run `python sd_edit.py init`" in result.output
+    assert "Run `python imagetool.py init`" in result.output
     assert installs == [] and broken.devices == []
 
 
@@ -247,12 +247,12 @@ def test_ready_setup_asks_nothing(invoke, ready, sd_runs, installs, photo,
 def test_empty_env_values_mean_project_defaults(monkeypatch):
     monkeypatch.setenv("SD_CLI", "")
     monkeypatch.setenv("SD_MODELS", "")
-    sd_edit.load_config()
-    assert sd_edit.SD_CLI == str(sd_edit.DEFAULT_SD_CLI)
-    assert sd_edit.MODELS == sd_edit.DEFAULT_MODELS
+    imagetool.load_config()
+    assert imagetool.SD_CLI == str(imagetool.DEFAULT_SD_CLI)
+    assert imagetool.MODELS == imagetool.DEFAULT_MODELS
 
 
-# ---- versions and --update ---------------------------------------------------
+# ---- versions and --update --------------------------------------------------
 
 @pytest.fixture
 def updates(monkeypatch):
@@ -328,10 +328,10 @@ def test_offline_init_without_update_is_quiet(invoke, ready, installs,
 def test_relative_env_paths_are_not_rewritten(invoke, ready, installs,
                                               no_gpu, env_file, tmp_path,
                                               monkeypatch):
-    monkeypatch.setattr(sd_edit, "PROJECT", tmp_path)
+    monkeypatch.setattr(imagetool, "PROJECT", tmp_path)
     monkeypatch.setenv("SD_MODELS", "models")    # = tmp_path / "models"
-    sd_edit.load_config()
-    assert sd_edit.MODELS == ready["models"]
+    imagetool.load_config()
+    assert imagetool.MODELS == ready["models"]
     before = env_file.read_text()
     invoke(["init", "-y"])
     assert env_file.read_text() == before   # same folder: not rewritten

@@ -1,8 +1,8 @@
-# sd_edit.py
+# imagetool.py
 Pillow
 python-dotenv
 click
-requests        # `sd_edit.py init` downloads; helpers/ use it too
+requests        # `imagetool.py init` downloads; helpers/ use it too
 
 # helpers/ (download from Postgres, WebP -> JPEG)
 psycopg2

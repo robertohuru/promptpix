@@ -1,6 +1,6 @@
 """Edit photos with a text prompt using FLUX.2 Klein 4B through
 stable-diffusion.cpp (sd-cli). Runs on a capable GPU when one is available,
-otherwise on the CPU. `python sd_edit.py init` downloads sd-cli and the
+otherwise on the CPU. `python imagetool.py init` downloads sd-cli and the
 models; see README.md.
 """
 import os
@@ -118,7 +118,7 @@ def cpu_command() -> list:
     if SD_CLI_GPU and Path(SD_CLI_GPU).exists():
         return [SD_CLI_GPU, "--backend", "CPU"]  # GPU builds include the CPU
     raise click.ClickException(
-        f"sd-cli not found: {SD_CLI}\nRun `python sd_edit.py init`, or set "
+        f"sd-cli not found: {SD_CLI}\nRun `python imagetool.py init`, or set "
         "SD_CLI in .env.")
 
 
@@ -234,7 +234,7 @@ def show_devices(ctx, _param, value):
         if not cli:
             continue
         if not Path(cli).exists():
-            click.secho("  not found (run: python sd_edit.py init)",
+            click.secho("  not found (run: python imagetool.py init)",
                         fg="red")
             continue
         devs = devices.list_devices(cli)
@@ -264,8 +264,8 @@ CONTEXT = {"help_option_names": ["-h", "--help"], "max_content_width": 100}
 
 
 class DefaultGroup(click.Group):
-    """`sd_edit.py init ...` runs init; anything else runs edit, so
-    `sd_edit.py "prompt" -i photo.jpg` keeps working."""
+    """`imagetool.py init ...` runs init; anything else runs edit, so
+    `imagetool.py "prompt" -i photo.jpg` keeps working."""
 
     def parse_args(self, ctx, args):
         if not args or args[0] not in self.commands:
@@ -321,18 +321,18 @@ def edit(ctx, prompt, input_path, output, combine, device, max_side,
          working_size, steps, seed, overwrite, yes):
     """Edit an image, or every image in a folder, as PROMPT describes.
 
-    This is the default command: `sd_edit.py "prompt"` is the same as
-    `sd_edit.py edit "prompt"`. First time? `sd_edit.py init` downloads
+    This is the default command: `imagetool.py "prompt"` is the same as
+    `imagetool.py edit "prompt"`. First time? `imagetool.py init` downloads
     sd-cli and the model files.
 
     \b
     Examples:
-      sd_edit.py "remove watermarks"            # data/inputs -> data/outputs
-      sd_edit.py "make the sweater red" -i photo.jpg
-      sd_edit.py "make the sweater red" -i C:\\photos -o C:\\photos_out
-      sd_edit.py "put the person from image 1 in the scene from image 2" \\
+      imagetool.py "remove watermarks"            # data/inputs -> data/outputs
+      imagetool.py "make the sweater red" -i photo.jpg
+      imagetool.py "make the sweater red" -i C:\\photos -o C:\\photos_out
+      imagetool.py "put the person from image 1 in the scene from image 2" \\
                  -i C:\\photos --combine -o result.png
-      sd_edit.py --list-devices
+      imagetool.py --list-devices
 
     Without PROMPT you are asked for it. A folder run skips images that
     already have an output, so you can stop it (Ctrl+C) and re-run the same
@@ -346,11 +346,11 @@ def edit(ctx, prompt, input_path, output, combine, device, max_side,
                     fg="yellow")
         for line in missing:
             click.echo(f"  {line}")
-        hint = ("Run `python sd_edit.py init` to download them, or set "
+        hint = ("Run `python imagetool.py init` to download them, or set "
                 "SD_CLI / SD_MODELS in .env.")
         if not interactive:
             raise click.ClickException(hint)
-        if not click.confirm("Download them now (sd_edit.py init)?",
+        if not click.confirm("Download them now (imagetool.py init)?",
                              default=True):
             raise click.ClickException(hint)
         ctx.invoke(init)
@@ -511,7 +511,7 @@ def init(sd_dir=None, models_dir=None, gpu_build="auto", update=False,
             return exe
         if not update:
             click.secho(f"  a newer release is out ({newest}); run "
-                        "`python sd_edit.py init --update`", fg="yellow")
+                        "`python imagetool.py init --update`", fg="yellow")
             return exe
         kind = installer.build_kind(exe.parent)
         if kind is None:
@@ -594,7 +594,7 @@ def init(sd_dir=None, models_dir=None, gpu_build="auto", update=False,
             click.echo(f"Saved to {ENV_FILE}")
         os.environ.update(changed)  # for the rest of this run
         load_config()
-    click.secho("Ready. Try: python sd_edit.py \"remove watermarks\" "
+    click.secho("Ready. Try: python imagetool.py \"remove watermarks\" "
                 "-i photo.jpg", fg="green")
 
 

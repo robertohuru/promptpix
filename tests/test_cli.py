@@ -4,7 +4,7 @@ from pathlib import Path
 import click
 import pytest
 
-import sd_edit
+import imagetool
 
 STRONG = "CUDA0\tNVIDIA GeForce RTX 3060\n"
 WEAK = "CUDA0\tNVIDIA GeForce RTX 3050\n"
@@ -162,12 +162,12 @@ def test_chosen_gpu_failure_is_an_error(invoke, gpus, sd_runs, photo,
 
 def test_cpu_uses_gpu_build_when_cpu_build_missing(gpu_cli):
     # isolate's default SD_CLI does not exist
-    assert sd_edit.cpu_command() == [str(gpu_cli), "--backend", "CPU"]
+    assert imagetool.cpu_command() == [str(gpu_cli), "--backend", "CPU"]
 
 
 def test_cpu_command_without_any_build():
-    with pytest.raises(click.ClickException, match="sd_edit.py init"):
-        sd_edit.cpu_command()
+    with pytest.raises(click.ClickException, match="imagetool.py init"):
+        imagetool.cpu_command()
 
 
 # ---- questions --------------------------------------------------------------
@@ -231,15 +231,15 @@ def test_output_file(tmp_path):
     existing = tmp_path / "existing"
     existing.mkdir()
     name = "x_edited.png"
-    assert sd_edit.output_file(None, default, name) == default / name
+    assert imagetool.output_file(None, default, name) == default / name
     assert default.is_dir()                                  # created
-    assert sd_edit.output_file(str(tmp_path / "f.png"), default, name) == \
+    assert imagetool.output_file(str(tmp_path / "f.png"), default, name) == \
         tmp_path / "f.png"
-    assert sd_edit.output_file(str(existing), default, name) == \
+    assert imagetool.output_file(str(existing), default, name) == \
         existing / name
-    assert sd_edit.output_file(str(tmp_path / "new") + "\\", default,
+    assert imagetool.output_file(str(tmp_path / "new") + "\\", default,
                                name) == tmp_path / "new" / name
-    assert sd_edit.output_file(str(tmp_path / "new2") + "/", default,
+    assert imagetool.output_file(str(tmp_path / "new2") + "/", default,
                                name) == tmp_path / "new2" / name
 
 
@@ -254,7 +254,7 @@ def test_prepare_input_snaps_to_16(tmp_path):
     from PIL import Image
     src = tmp_path / "big.jpg"
     Image.new("RGB", (1000, 700)).save(src)
-    _, w, h, orig = sd_edit.prepare_input(src, 768, str(tmp_path), "t.png")
+    _, w, h, orig = imagetool.prepare_input(src, 768, str(tmp_path), "t.png")
     assert (w, h, orig) == (768, 528, (1000, 700))
     assert w % 16 == 0 and h % 16 == 0
     assert Path(tmp_path / "t.png").exists()
@@ -274,14 +274,14 @@ def test_one_image_is_singular(invoke, ready, sd_runs, tmp_path, terminal):
 
 
 def test_plural():
-    assert [sd_edit.plural(n, "image") for n in (0, 1, 2)] == \
+    assert [imagetool.plural(n, "image") for n in (0, 1, 2)] == \
         ["0 images", "1 image", "2 images"]
 
 
 def test_missing_input_after_setup_check(invoke, sd_runs, tmp_path):
     # broken setup AND missing input: the setup message comes first
     result = invoke(["fix", "-i", str(tmp_path / "nope")])
-    assert "sd_edit.py init" in result.output
+    assert "imagetool.py init" in result.output
     assert "does not exist" not in result.output
 
 
@@ -295,7 +295,7 @@ def test_missing_input_with_ready_setup(invoke, ready, sd_runs, tmp_path):
 def test_relative_defaults_count_from_project(invoke, ready, sd_runs,
                                               tmp_path, monkeypatch, photo):
     from PIL import Image
-    monkeypatch.setattr(sd_edit, "PROJECT", tmp_path)
+    monkeypatch.setattr(imagetool, "PROJECT", tmp_path)
     (tmp_path / "pics").mkdir()
     Image.new("RGB", (32, 32)).save(tmp_path / "pics" / "a.jpg")
     monkeypatch.setenv("INPUT_DIR", "pics")
@@ -307,17 +307,17 @@ def test_relative_defaults_count_from_project(invoke, ready, sd_runs,
 
 
 def test_project_path(tmp_path, monkeypatch):
-    monkeypatch.setattr(sd_edit, "PROJECT", tmp_path)
-    assert sd_edit.project_path("", "data") == tmp_path / "data"
-    assert sd_edit.project_path(None, "data") == tmp_path / "data"
-    assert sd_edit.project_path("x/y", "data") == tmp_path / "x" / "y"
+    monkeypatch.setattr(imagetool, "PROJECT", tmp_path)
+    assert imagetool.project_path("", "data") == tmp_path / "data"
+    assert imagetool.project_path(None, "data") == tmp_path / "data"
+    assert imagetool.project_path("x/y", "data") == tmp_path / "x" / "y"
     absolute = tmp_path / "abs"
-    assert sd_edit.project_path(str(absolute), "data") == absolute
+    assert imagetool.project_path(str(absolute), "data") == absolute
 
 
 @pytest.mark.parametrize("value, expected", [
     ("4", 4), ("", None), ("0", None), ("-2", None), ("many", None)])
 def test_sd_threads(monkeypatch, value, expected):
     monkeypatch.setenv("SD_THREADS", value)
-    sd_edit.load_config()
-    assert sd_edit.THREADS == (expected or sd_edit.DEFAULT_THREADS)
+    imagetool.load_config()
+    assert imagetool.THREADS == (expected or imagetool.DEFAULT_THREADS)
