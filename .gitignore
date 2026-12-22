@@ -13,7 +13,7 @@ data/outputs/*
 !data/inputs/.gitkeep
 !data/outputs/.gitkeep
 
-# Downloaded by `imagetool.py init` (project-local defaults)
+# Downloaded by `promptpix.py init` (project-local defaults)
 tools/
 models/
 .pytest_cache/

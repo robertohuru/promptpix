@@ -1,6 +1,6 @@
 """Download stable-diffusion.cpp (sd-cli) and the FLUX.2 Klein 4B model files.
 
-Used by `imagetool.py init`. Downloads resume after an interruption (from a
+Used by `promptpix.py init`. Downloads resume after an interruption (from a
 .part file) and are checked against the SHA-256 that GitHub/Hugging Face
 publish. Nothing that already exists is downloaded again.
 """
@@ -19,7 +19,7 @@ import requests
 
 RELEASES_API = ("https://api.github.com/repos/leejet/stable-diffusion.cpp"
                 "/releases/latest")
-HEADERS = {"User-Agent": "imagetool-init"}
+HEADERS = {"User-Agent": "promptpix-init"}
 
 # file name in SD_MODELS -> (Hugging Face repo, path in the repo)
 MODEL_FILES = {

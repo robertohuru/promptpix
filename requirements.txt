@@ -1,8 +1,8 @@
-# imagetool.py
+# promptpix.py
 Pillow
 python-dotenv
 click
-requests        # `imagetool.py init` downloads; helpers/ use it too
+requests        # `promptpix.py init` downloads; helpers/ use it too
 
 # helpers/ (download from Postgres, WebP -> JPEG)
 psycopg2
