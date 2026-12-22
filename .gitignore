@@ -17,3 +17,6 @@ data/outputs/*
 tools/
 models/
 .pytest_cache/
+
+# Claude Code instructions (kept locally)
+CLAUDE.md
