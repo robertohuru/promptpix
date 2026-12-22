@@ -18,6 +18,9 @@ include:
 Please don't attach private photos. A small public or generated image that
 shows the problem is enough.
 
+To report a security problem, see [SECURITY.md](SECURITY.md) instead of
+opening an issue.
+
 ## Setting up
 
 You need Windows and Python 3.12.
