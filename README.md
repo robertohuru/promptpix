@@ -220,6 +220,7 @@ without changing anything. When GitHub can't be reached, the version check is sk
 | `GitHub's limit for anonymous requests is reached` | Wait until the time shown, or set `GITHUB_TOKEN` to a [GitHub token](https://github.com/settings/tokens) (it needs no permissions). |
 | `… already exists. Remove it, then run init --update again.` | A backup from an earlier update has the same name. Delete it, if you no longer need it. |
 | `… doesn't look like an sd-cli release folder` | `SD_CLI` points into a folder with other files. Update that sd-cli by hand. |
+| `Windows blocked sd-cli.exe from running` (WinError 4551) | Smart App Control or, on a managed PC, App Control for Business / AppLocker blocks sd-cli, which is not code-signed. On a work or university PC, ask IT to allow the sd-cli folder. On a personal PC, check Windows Security > App & browser control > Smart App Control. Event Viewer (Microsoft > Windows > CodeIntegrity > Operational) names the blocked file. |
 
 ## Using a GPU
 

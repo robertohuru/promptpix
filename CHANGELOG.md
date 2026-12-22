@@ -4,6 +4,16 @@ All notable changes to promptpix are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- When Windows blocks sd-cli (Smart App Control, App Control for Business
+  or AppLocker; WinError 4551), the edit stops with a message that names the
+  program and explains what to do, instead of a traceback. A batch stops at
+  the first block instead of failing every image, and `--list-devices` says
+  the build is blocked instead of "could not list devices".
+
 ## [0.1.0] - 2026-12-22
 
 First release.
@@ -37,4 +47,5 @@ First release.
   `.env`.
 - README, `.env.example`, MIT license, and generated example images.
 
+[Unreleased]: https://github.com/robertohuru/promptpix/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/robertohuru/promptpix/releases/tag/v0.1.0

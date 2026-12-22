@@ -77,12 +77,60 @@ def _lookup(table: dict, description: str):
     return None
 
 
+# ---- programs Windows refuses to run ---------------------------------------
+
+# WinError when starting a program that a security policy blocks:
+# 4551 = Smart App Control / App Control for Business (WDAC),
+# 1260 = AppLocker or a software restriction policy.
+BLOCKED_WINERRORS = {4551, 1260}
+# Exit code of a program that started but had a DLL blocked by the policy
+# (STATUS_INVALID_IMAGE_HASH, 0xC0000428).
+BLOCKED_EXIT_CODES = {0xC0000428, 0xC0000428 - 2**32}
+
+_blocked = set()  # programs that a policy refused to start (str paths)
+
+
+def is_blocked_error(err: OSError) -> bool:
+    """True if Windows refused to start a program because of a policy."""
+    return getattr(err, "winerror", None) in BLOCKED_WINERRORS
+
+
+def was_blocked(cli) -> bool:
+    """True if running `cli` through _run failed because of a policy."""
+    return str(cli) in _blocked
+
+
+def blocked_help(cli, dll: bool = False) -> str:
+    """What to tell the user when Windows blocks sd-cli."""
+    cli = Path(cli)
+    what = (f"a DLL that {cli.name} loads" if dll else cli.name)
+    return (
+        f"Windows blocked {what} from running (an Application Control "
+        f"policy).\n"
+        f"  Program: {cli}\n"
+        "sd-cli builds from GitHub are not code-signed, and Smart App "
+        "Control or,\non a managed PC, App Control for Business / AppLocker "
+        "blocks unsigned programs.\n"
+        f"  - Work or university PC: ask IT to allow the folder "
+        f"{cli.parent}\n"
+        "  - Personal PC: check Windows Security > App & browser control > "
+        "Smart App Control\n"
+        "The blocked file is named in Event Viewer: Applications and "
+        "Services Logs >\nMicrosoft > Windows > CodeIntegrity > Operational.")
+
+
 def _run(cmd, timeout=60) -> str:
     try:
         r = subprocess.run(cmd, capture_output=True, text=True,
                            timeout=timeout, errors="replace")
+        if r.returncode in BLOCKED_EXIT_CODES:
+            _blocked.add(str(cmd[0]))
         return (r.stdout or "") + "\n" + (r.stderr or "")
-    except (OSError, subprocess.SubprocessError):
+    except OSError as e:
+        if is_blocked_error(e):
+            _blocked.add(str(cmd[0]))
+        return ""
+    except subprocess.SubprocessError:
         return ""
 
 

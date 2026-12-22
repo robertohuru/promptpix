@@ -22,6 +22,7 @@ import installer  # noqa: E402
 import promptpix    # noqa: E402
 
 REAL_ENV_FILE = PROJECT / ".env"
+REAL_DEVICES_RUN = devices._run  # before `isolate` replaces it
 ENV_KEYS = ("SD_CLI", "SD_CLI_GPU", "SD_MODELS", "SD_DEVICE", "SD_THREADS",
             "GITHUB_TOKEN",
             "INPUT_DIR", "OUTPUT_DIR")
@@ -31,6 +32,13 @@ def clear_device_caches():
     for f in (devices.list_devices, devices._vulkan_types,
               devices._vram_table):
         f.cache_clear()
+    devices._blocked.clear()
+
+
+class BlockedError(OSError):
+    """What Windows raises when a policy blocks a program (WinError 4551).
+    The class attribute also works where OSError has no winerror."""
+    winerror = 4551
 
 
 class FakeTools:
@@ -39,13 +47,21 @@ class FakeTools:
     def __init__(self):
         self.outputs = {}
         self.calls = []
+        self.blocked = set()
 
     def __call__(self, cmd, timeout=60):
         self.calls.append(list(cmd))
+        if str(cmd[0]) in self.blocked:
+            devices._blocked.add(str(cmd[0]))  # as the real _run does
+            return ""
         return self.outputs.get(str(cmd[0]), "")
 
     def set(self, program, output):
         self.outputs[str(program)] = output
+
+    def block(self, program):
+        """Windows refuses to start this program (a policy blocks it)."""
+        self.blocked.add(str(program))
 
 
 @pytest.fixture(autouse=True)

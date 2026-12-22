@@ -170,6 +170,13 @@ def choose_device(choice: str, interactive: bool):
     return None, False
 
 
+class Blocked(click.ClickException):
+    """Windows refused to run sd-cli (an Application Control policy)."""
+
+    def __init__(self, cli, dll: bool = False):
+        super().__init__(devices.blocked_help(cli, dll))
+
+
 class Runner:
     """Runs sd-cli on the chosen device. If the device was picked
     automatically and the GPU run fails, switches to the CPU for good."""
@@ -218,7 +225,16 @@ class Runner:
         ]
         for r in refs:
             cmd += ["-r", r]
-        subprocess.run(cmd, check=True)
+        try:
+            subprocess.run(cmd, check=True)
+        except OSError as e:
+            if devices.is_blocked_error(e):
+                raise Blocked(cmd[0]) from None
+            raise
+        except subprocess.CalledProcessError as e:
+            if e.returncode in devices.BLOCKED_EXIT_CODES:
+                raise Blocked(cmd[0], dll=True) from None
+            raise
         if restore_to and tuple(restore_to) != (w, h):
             res = Image.open(out_path)
             res.load()
@@ -238,7 +254,10 @@ def show_devices(ctx, _param, value):
                         fg="red")
             continue
         devs = devices.list_devices(cli)
-        if not devs:
+        if not devs and devices.was_blocked(cli):
+            click.secho("  " + devices.blocked_help(cli).replace(
+                "\n", "\n  "), fg="red")
+        elif not devs:
             click.secho("  could not list devices", fg="red")
         for dev in devs:
             if not dev.is_gpu:
@@ -444,6 +463,8 @@ def edit(ctx, prompt, input_path, output, combine, device, max_side,
             except KeyboardInterrupt:
                 click.echo("\nStopped. Re-run the same command to resume.")
                 break
+            except Blocked:
+                raise  # every image would fail the same way
             except Exception as e:  # one bad file shouldn't stop the batch
                 click.secho(f"{tag}: FAILED ({e})", fg="red")
                 failed.append(img_path.name)
