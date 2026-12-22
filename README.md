@@ -201,6 +201,17 @@ that `auto` picked fails, for example by running out of memory, the run continue
 
 On a GPU you can usually raise `--max-side` (to 1024, for example) for sharper results.
 
+## Tests
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest
+```
+
+The tests take about a second. They never run sd-cli, never download anything, and never change
+your `.env`. They cover device detection, the choice of GPU or CPU, the questions the tool asks,
+`init`, and the download code (resuming, checksums, disk space).
+
 ## Getting the source photos from the database
 
 ```powershell

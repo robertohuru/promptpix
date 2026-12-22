@@ -16,3 +16,4 @@ data/outputs/*
 # Downloaded by `sd_edit.py init` (project-local defaults)
 tools/
 models/
+.pytest_cache/

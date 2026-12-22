@@ -1,0 +1,236 @@
+"""The init command and the missing-setup question in edit. Downloads are
+faked; the real .env is never written (see conftest.isolate)."""
+import os
+
+import pytest
+
+import devices
+import installer
+import sd_edit
+
+
+@pytest.fixture
+def installs(monkeypatch):
+    """Fake installer: records what init installs and creates the files."""
+    calls = []
+
+    def fake_build(kind, target):
+        calls.append(("build", kind, target))
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "sd-cli.exe").write_text("fake")
+        return target / "sd-cli.exe"
+
+    def fake_models(models_dir):
+        calls.append(("models", models_dir))
+        models_dir.mkdir(parents=True, exist_ok=True)
+        for name in installer.MODEL_FILES:
+            (models_dir / name).write_text("fake")
+
+    monkeypatch.setattr(installer, "install_build", fake_build)
+    monkeypatch.setattr(installer, "install_models", fake_models)
+    return calls
+
+
+@pytest.fixture
+def no_gpu(monkeypatch):
+    monkeypatch.setattr(devices, "dedicated_gpu", lambda: None)
+
+
+@pytest.fixture
+def env_file():
+    sd_edit.ENV_FILE.write_text("# test .env\nDB_PASSWORD=keep-me\n")
+    return sd_edit.ENV_FILE
+
+
+def env_values(path):
+    lines = path.read_text().splitlines()
+    return dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def test_env_file_is_never_the_real_one():
+    assert sd_edit.ENV_FILE.name == "test.env"
+    assert sd_edit.ENV_FILE.parent != sd_edit.PROJECT
+
+
+# ---- init on its own --------------------------------------------------------
+
+def test_complete_setup_changes_nothing(invoke, ready, installs, no_gpu,
+                                        env_file):
+    before = env_file.read_text()
+    result = invoke(["init", "-y"])
+    assert result.exit_code == 0, result.output
+    assert "already installed" in result.output
+    assert [c[0] for c in installs] == ["models"]  # a no-op: files exist
+    assert env_file.read_text() == before
+
+
+def test_init_installs_and_saves(invoke, installs, no_gpu, env_file,
+                                 tmp_path):
+    sd_dir, models = tmp_path / "tools" / "sd", tmp_path / "m"
+    result = invoke(["init", "-y", "--sd-dir", str(sd_dir),
+                     "--models-dir", str(models)])
+    assert result.exit_code == 0, result.output
+    assert installs == [("build", "cpu", sd_dir), ("models", models)]
+    values = env_values(env_file)
+    assert values["SD_CLI"] == str(sd_dir / "sd-cli.exe")
+    assert values["SD_MODELS"] == str(models)
+    assert values["DB_PASSWORD"] == "keep-me"        # other lines kept
+    assert "SD_CLI_GPU" not in values
+    # the running process uses the new paths at once
+    assert sd_edit.SD_CLI == str(sd_dir / "sd-cli.exe")
+    assert sd_edit.missing_setup() == []
+
+
+def test_init_creates_env_file_when_missing(invoke, installs, no_gpu,
+                                            tmp_path):
+    assert not sd_edit.ENV_FILE.exists()
+    invoke(["init", "-y", "--sd-dir", str(tmp_path / "sd"),
+            "--models-dir", str(tmp_path / "m")])
+    assert "SD_CLI" in env_values(sd_edit.ENV_FILE)
+
+
+def test_init_twice_installs_once(invoke, installs, no_gpu, env_file,
+                                  tmp_path):
+    args = ["init", "-y", "--sd-dir", str(tmp_path / "sd"),
+            "--models-dir", str(tmp_path / "m")]
+    invoke(args)
+    first = env_file.read_text()
+    installs.clear()
+    result = invoke(args)
+    assert result.exit_code == 0, result.output
+    assert [c[0] for c in installs] == ["models"]  # no new build
+    assert env_file.read_text() == first
+
+
+def test_init_asks_for_folders(invoke, installs, no_gpu, env_file,
+                               tmp_path, terminal):
+    sd_dir, models = tmp_path / "asked-sd", tmp_path / "asked-m"
+    result = invoke(["init"], input=f"{sd_dir}\n{models}\ny\n")
+    assert result.exit_code == 0, result.output
+    assert "Install sd-cli into" in result.output
+    assert "Folder for the model files" in result.output
+    assert installs == [("build", "cpu", sd_dir), ("models", models)]
+    assert env_values(env_file)["SD_MODELS"] == str(models)
+
+
+def test_declining_save_keeps_env_but_uses_paths(invoke, installs, no_gpu,
+                                                 env_file, tmp_path,
+                                                 terminal):
+    before = env_file.read_text()
+    result = invoke(["init", "--sd-dir", str(tmp_path / "sd"),
+                     "--models-dir", str(tmp_path / "m")], input="n\n")
+    assert result.exit_code == 0, result.output
+    assert env_file.read_text() == before
+    assert sd_edit.SD_CLI == str(tmp_path / "sd" / "sd-cli.exe")
+
+
+# ---- GPU builds -------------------------------------------------------------
+
+def test_no_dedicated_gpu_no_gpu_build(invoke, ready, installs, no_gpu):
+    result = invoke(["init", "-y"])
+    assert "No dedicated GPU found" in result.output
+    assert not [c for c in installs if c[0] == "build"]
+
+
+@pytest.mark.parametrize("answer, built", [("y", True), ("n", False)])
+def test_dedicated_gpu_is_offered(invoke, ready, installs, env_file,
+                                  monkeypatch, terminal, answer, built):
+    monkeypatch.setattr(devices, "dedicated_gpu",
+                        lambda: ("cuda", "NVIDIA GeForce RTX 3060"))
+    result = invoke(["init"], input=f"{answer}\ny\n")
+    assert result.exit_code == 0, result.output
+    assert "Found NVIDIA GeForce RTX 3060" in result.output
+    gpu_dir = ready["cli"].parent.parent / "sd-cuda"
+    assert (("build", "cuda", gpu_dir) in installs) is built
+    assert ("SD_CLI_GPU" in env_values(env_file)) is built
+
+
+def test_dedicated_gpu_with_yes_downloads(invoke, ready, installs,
+                                          monkeypatch):
+    monkeypatch.setattr(devices, "dedicated_gpu",
+                        lambda: ("vulkan", "AMD Radeon RX 7800 XT"))
+    invoke(["init", "-y"])
+    assert installs[0][:2] == ("build", "vulkan")
+
+
+def test_gpu_build_already_set_up(invoke, ready, gpu_cli, installs,
+                                  monkeypatch):
+    monkeypatch.setattr(devices, "dedicated_gpu",
+                        lambda: ("cuda", "NVIDIA GeForce RTX 3060"))
+    result = invoke(["init", "-y"])
+    assert "GPU build already set up" in result.output
+    assert not [c for c in installs if c[0] == "build"]
+
+
+@pytest.mark.parametrize("option, built", [("vulkan", "vulkan"),
+                                           ("cuda", "cuda"),
+                                           ("none", None)])
+def test_gpu_option(invoke, ready, installs, monkeypatch, option, built):
+    monkeypatch.setattr(devices, "dedicated_gpu",
+                        lambda: ("cuda", "NVIDIA GeForce RTX 3060"))
+    invoke(["init", "-y", "--gpu", option])
+    builds = [c[1] for c in installs if c[0] == "build"]
+    assert builds == ([built] if built else [])
+    if built:
+        assert sd_edit.SD_CLI_GPU.endswith(
+            os.path.join(f"sd-{built}", "sd-cli.exe"))
+
+
+# ---- edit with a missing setup ---------------------------------------------
+
+@pytest.fixture
+def broken(sd_runs):
+    """isolate's default: SD_CLI and SD_MODELS point at nothing."""
+    assert sd_edit.missing_setup()
+    return sd_runs
+
+
+def test_missing_setup_lists_everything(broken):
+    missing = sd_edit.missing_setup()
+    assert len(missing) == 4                       # sd-cli + 3 models
+    assert missing[0].startswith("sd-cli")
+
+
+def test_missing_setup_without_terminal(invoke, broken, installs, photo):
+    result = invoke(["fix", "-i", str(photo)])
+    assert result.exit_code == 1
+    assert "Run `python sd_edit.py init`" in result.output
+    assert installs == [] and broken.devices == []
+
+
+def test_missing_setup_declined(invoke, broken, installs, photo, terminal):
+    result = invoke(["fix", "-i", str(photo)], input="n\n")
+    assert result.exit_code == 1
+    assert "Download them now" in result.output
+    assert installs == [] and broken.devices == []
+
+
+def test_missing_setup_accepted_runs_init_then_edits(
+        invoke, broken, installs, no_gpu, env_file, photo, tmp_path,
+        terminal):
+    sd_dir, models = tmp_path / "t" / "sd", tmp_path / "m"
+    answers = f"y\n{sd_dir}\n{models}\ny\n"   # download, 2 folders, save
+    result = invoke(["fix", "-i", str(photo), "-o",
+                     str(tmp_path / "o.png")], input=answers)
+    assert result.exit_code == 0, result.output
+    assert installs == [("build", "cpu", sd_dir), ("models", models)]
+    assert broken.devices == ["CPU"]
+    assert broken.cli == [str(sd_dir / "sd-cli.exe")]   # the new sd-cli
+    assert env_values(env_file)["SD_CLI"] == str(sd_dir / "sd-cli.exe")
+
+
+def test_ready_setup_asks_nothing(invoke, ready, sd_runs, installs, photo,
+                                  terminal, tmp_path):
+    result = invoke(["fix", "-i", str(photo), "-o",
+                     str(tmp_path / "o.png")], input="")
+    assert result.exit_code == 0, result.output
+    assert "Download them now" not in result.output
+    assert installs == []
+
+
+def test_empty_env_values_mean_project_defaults(monkeypatch):
+    monkeypatch.setenv("SD_CLI", "")
+    monkeypatch.setenv("SD_MODELS", "")
+    sd_edit.load_config()
+    assert sd_edit.SD_CLI == str(sd_edit.DEFAULT_SD_CLI)
+    assert sd_edit.MODELS == sd_edit.DEFAULT_MODELS

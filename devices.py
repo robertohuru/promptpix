@@ -111,33 +111,42 @@ def _vram_table() -> dict:
         name, _, mib = line.rpartition(",")
         if name and mib.strip().isdigit():
             table[name.strip()] = int(mib) / 1024
-    if sys.platform == "win32":
-        import winreg
-        key = (r"SYSTEM\CurrentControlSet\Control\Class"
-               r"\{4d36e968-e325-11ce-bfc1-08002be10318}")
-        try:
-            root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key)
-        except OSError:
-            return table
-        with root:
-            subkeys = []
-            while True:
-                try:
-                    subkeys.append(winreg.EnumKey(root, len(subkeys)))
-                except OSError:
-                    break
-            for sub in subkeys:
-                try:
-                    with winreg.OpenKey(root, sub) as k:
-                        desc = winreg.QueryValueEx(k, "DriverDesc")[0]
-                        # only the 64-bit value is reliable; the 32-bit one
-                        # reports shared memory for integrated GPUs
-                        size = winreg.QueryValueEx(
-                            k, "HardwareInformation.qwMemorySize")[0]
-                except OSError:
-                    continue
-                if size and desc not in table:
-                    table[desc] = size / 1024 ** 3
+    for desc, gb in _registry_vram().items():
+        table.setdefault(desc, gb)  # nvidia-smi wins
+    return table
+
+
+def _registry_vram() -> dict:
+    """Display adapter name -> dedicated VRAM in GB (Windows registry)."""
+    if sys.platform != "win32":
+        return {}
+    import winreg
+    key = (r"SYSTEM\CurrentControlSet\Control\Class"
+           r"\{4d36e968-e325-11ce-bfc1-08002be10318}")
+    try:
+        root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key)
+    except OSError:
+        return {}
+    table = {}
+    with root:
+        subkeys = []
+        while True:
+            try:
+                subkeys.append(winreg.EnumKey(root, len(subkeys)))
+            except OSError:
+                break
+        for sub in subkeys:
+            try:
+                with winreg.OpenKey(root, sub) as k:
+                    desc = winreg.QueryValueEx(k, "DriverDesc")[0]
+                    # only the 64-bit value is reliable; the 32-bit one
+                    # reports shared memory for integrated GPUs
+                    size = winreg.QueryValueEx(
+                        k, "HardwareInformation.qwMemorySize")[0]
+            except OSError:
+                continue
+            if size:
+                table[desc] = size / 1024 ** 3
     return table
 
 
