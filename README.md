@@ -1,5 +1,7 @@
 # promptpix
 
+[![Latest release](https://img.shields.io/github/v/release/robertohuru/promptpix)](https://github.com/robertohuru/promptpix/releases/latest)
+
 Edit photos with a text prompt, either one at a time or a whole folder at once. It uses
 FLUX.2 Klein 4B through [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp).
 It runs on a capable GPU when one is available and on the CPU otherwise. On the CPU it works,
