@@ -25,10 +25,8 @@ It is slow, though: each image takes a few minutes.
 
    ```powershell
    python -m venv .venv
-   .venv\Scripts\python.exe -m pip install pillow python-dotenv requests psycopg2
+   .venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
-
-   `requirements.txt` also lists packages that the current scripts don't use (torch, LaMa, ollama).
 
 4. **Configuration:** copy `.env.example` to `.env` in the project root and fill it in. The scripts
    load it automatically. Variables already set in your shell take precedence.

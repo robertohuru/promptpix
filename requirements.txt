@@ -1,9 +1,7 @@
-requests
+# sd_edit.py
 Pillow
-torch
-torchvision
-psycopg2
-numpy
-simple-lama-inpainting
-ollama
 python-dotenv
+
+# helpers/ (download from Postgres, WebP -> JPEG)
+requests
+psycopg2
