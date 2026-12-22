@@ -1,6 +1,7 @@
 """The init command and the missing-setup question in edit. Downloads are
 faked; the real .env is never written (see conftest.isolate)."""
 import os
+from pathlib import Path
 
 import pytest
 
@@ -9,8 +10,23 @@ import installer
 import sd_edit
 
 
+class Versions:
+    """Fake release info: the latest commit and what sd-cli reports."""
+    latest = "abc1234"
+    installed = "abc1234"
+
+
 @pytest.fixture
-def installs(monkeypatch):
+def versions(monkeypatch):
+    v = Versions()
+    monkeypatch.setattr(installer, "latest_commit", lambda: v.latest)
+    monkeypatch.setattr(installer, "installed_commit",
+                        lambda exe: v.installed)
+    return v
+
+
+@pytest.fixture
+def installs(monkeypatch, versions):
     """Fake installer: records what init installs and creates the files."""
     calls = []
 
@@ -158,7 +174,7 @@ def test_gpu_build_already_set_up(invoke, ready, gpu_cli, installs,
     monkeypatch.setattr(devices, "dedicated_gpu",
                         lambda: ("cuda", "NVIDIA GeForce RTX 3060"))
     result = invoke(["init", "-y"])
-    assert "GPU build already set up" in result.output
+    assert f"already installed: {gpu_cli}" in result.output
     assert not [c for c in installs if c[0] == "build"]
 
 
@@ -234,3 +250,88 @@ def test_empty_env_values_mean_project_defaults(monkeypatch):
     sd_edit.load_config()
     assert sd_edit.SD_CLI == str(sd_edit.DEFAULT_SD_CLI)
     assert sd_edit.MODELS == sd_edit.DEFAULT_MODELS
+
+
+# ---- versions and --update ---------------------------------------------------
+
+@pytest.fixture
+def updates(monkeypatch):
+    calls = []
+
+    def fake_update(kind, exe):
+        calls.append((kind, exe))
+        return exe, exe.parent.with_name(exe.parent.name + ".old1234")
+    monkeypatch.setattr(installer, "update_build", fake_update)
+    monkeypatch.setattr(installer, "build_kind", lambda folder: "cpu")
+    return calls
+
+
+def test_up_to_date_build_says_nothing_more(invoke, ready, installs,
+                                            no_gpu, versions, updates):
+    result = invoke(["init", "-y"])
+    assert "(abc1234)" in result.output
+    assert "newer release" not in result.output
+    assert updates == []
+
+
+def test_outdated_build_is_reported_not_replaced(invoke, ready, installs,
+                                                 no_gpu, versions, updates):
+    versions.installed = "96eeca1"
+    result = invoke(["init", "-y"])
+    assert "a newer release is out (abc1234)" in result.output
+    assert "init --update" in result.output
+    assert updates == []
+
+
+def test_update_replaces_outdated_build(invoke, ready, installs, no_gpu,
+                                        versions, updates):
+    versions.installed = "96eeca1"
+    result = invoke(["init", "-y", "--update"])
+    assert result.exit_code == 0, result.output
+    assert updates == [("cpu", ready["cli"])]
+    assert "updated 96eeca1 -> abc1234" in result.output
+
+
+def test_update_also_updates_gpu_build(invoke, ready, gpu_cli, installs,
+                                       versions, updates, monkeypatch):
+    monkeypatch.setattr(devices, "dedicated_gpu",
+                        lambda: ("cuda", "NVIDIA GeForce RTX 3060"))
+    versions.installed = "96eeca1"
+    invoke(["init", "-y", "--update"])
+    assert [exe for _, exe in updates] == [ready["cli"], gpu_cli]
+
+
+def test_update_long_hash_matches_short(invoke, ready, installs, no_gpu,
+                                        versions, updates):
+    versions.installed = "abc1234def5678"
+    invoke(["init", "-y", "--update"])
+    assert updates == []
+
+
+def test_update_offline(invoke, ready, installs, no_gpu, versions,
+                        updates):
+    versions.latest = None
+    result = invoke(["init", "-y", "--update"])
+    assert result.exit_code == 0, result.output
+    assert "couldn't check GitHub" in result.output
+    assert updates == []
+
+
+def test_offline_init_without_update_is_quiet(invoke, ready, installs,
+                                              no_gpu, versions):
+    versions.latest = None
+    result = invoke(["init", "-y"])
+    assert result.exit_code == 0
+    assert "GitHub" not in result.output
+
+
+def test_relative_env_paths_are_not_rewritten(invoke, ready, installs,
+                                              no_gpu, env_file, tmp_path,
+                                              monkeypatch):
+    monkeypatch.setattr(sd_edit, "PROJECT", tmp_path)
+    monkeypatch.setenv("SD_MODELS", "models")    # = tmp_path / "models"
+    sd_edit.load_config()
+    assert sd_edit.MODELS == ready["models"]
+    before = env_file.read_text()
+    invoke(["init", "-y"])
+    assert env_file.read_text() == before   # same folder: not rewritten

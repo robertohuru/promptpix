@@ -258,3 +258,66 @@ def test_prepare_input_snaps_to_16(tmp_path):
     assert (w, h, orig) == (768, 528, (1000, 700))
     assert w % 16 == 0 and h % 16 == 0
     assert Path(tmp_path / "t.png").exists()
+
+
+# ---- small fixes: plurals, -i order, relative paths, threads ----------------
+
+def test_one_image_is_singular(invoke, ready, sd_runs, tmp_path, terminal):
+    from PIL import Image
+    folder = tmp_path / "one"
+    folder.mkdir()
+    Image.new("RGB", (32, 32)).save(folder / "a.jpg")
+    result = invoke(["fix", "-i", str(folder)], input="y\n")
+    assert "1 image in" in result.output
+    assert 'to 1 image?' in result.output
+    assert "1 images" not in result.output
+
+
+def test_plural():
+    assert [sd_edit.plural(n, "image") for n in (0, 1, 2)] == \
+        ["0 images", "1 image", "2 images"]
+
+
+def test_missing_input_after_setup_check(invoke, sd_runs, tmp_path):
+    # broken setup AND missing input: the setup message comes first
+    result = invoke(["fix", "-i", str(tmp_path / "nope")])
+    assert "sd_edit.py init" in result.output
+    assert "does not exist" not in result.output
+
+
+def test_missing_input_with_ready_setup(invoke, ready, sd_runs, tmp_path):
+    result = invoke(["fix", "-i", str(tmp_path / "nope"), "-y"])
+    assert result.exit_code == 2
+    assert "does not exist" in result.output
+    assert sd_runs.devices == []
+
+
+def test_relative_defaults_count_from_project(invoke, ready, sd_runs,
+                                              tmp_path, monkeypatch, photo):
+    from PIL import Image
+    monkeypatch.setattr(sd_edit, "PROJECT", tmp_path)
+    (tmp_path / "pics").mkdir()
+    Image.new("RGB", (32, 32)).save(tmp_path / "pics" / "a.jpg")
+    monkeypatch.setenv("INPUT_DIR", "pics")
+    monkeypatch.setenv("OUTPUT_DIR", "results")
+    monkeypatch.chdir(tmp_path / "pics")       # some other current folder
+    result = invoke(["fix", "-y"])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "results" / "a_edited.png").exists()
+
+
+def test_project_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(sd_edit, "PROJECT", tmp_path)
+    assert sd_edit.project_path("", "data") == tmp_path / "data"
+    assert sd_edit.project_path(None, "data") == tmp_path / "data"
+    assert sd_edit.project_path("x/y", "data") == tmp_path / "x" / "y"
+    absolute = tmp_path / "abs"
+    assert sd_edit.project_path(str(absolute), "data") == absolute
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("4", 4), ("", None), ("0", None), ("-2", None), ("many", None)])
+def test_sd_threads(monkeypatch, value, expected):
+    monkeypatch.setenv("SD_THREADS", value)
+    sd_edit.load_config()
+    assert sd_edit.THREADS == (expected or sd_edit.DEFAULT_THREADS)

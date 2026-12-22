@@ -89,18 +89,22 @@ def default_name(source: str) -> str:
     source = source.strip()
     if source.startswith("data:"):
         return "converted.jpg"
-    path = urlparse(source).path if source.startswith(("http://", "https://")) else source
+    is_url = source.startswith(("http://", "https://"))
+    path = urlparse(source).path if is_url else source
     stem = Path(path).stem
     return f"{stem or 'converted'}.jpg"
 
 
 def main():
     from dotenv import load_dotenv
-    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+    project = Path(__file__).resolve().parent.parent
+    load_dotenv(project / ".env")
 
     ap = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("source", help="URL, data URI, data-URI text file, or .webp file")
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("source",
+                    help="URL, data URI, data-URI text file, or .webp file")
     ap.add_argument("output", nargs="?",
                     help="output .jpg file or folder (default: OUTPUT_DIR)")
     ap.add_argument("-q", "--quality", type=int, default=90,
@@ -108,7 +112,9 @@ def main():
     args = ap.parse_args()
 
     if args.output is None:
-        dest = Path(os.environ.get("OUTPUT_DIR", "data/outputs")) / default_name(args.source)
+        # relative paths count from the project folder
+        out_dir = project / (os.environ.get("OUTPUT_DIR") or "data/outputs")
+        dest = out_dir / default_name(args.source)
     else:
         dest = Path(args.output)
         if dest.is_dir() or args.output.endswith(("/", "\\")):

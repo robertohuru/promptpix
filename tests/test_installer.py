@@ -261,3 +261,116 @@ def test_install_build_without_sd_cli(server, tmp_path, monkeypatch):
     server.files["https://gh/x.zip"] = body
     with pytest.raises(click.ClickException, match="No sd-cli.exe"):
         installer.install_build("cpu", tmp_path / "sd")
+
+
+# ---- releases, versions, updates --------------------------------------------
+
+def test_latest_release_rate_limited(monkeypatch):
+    resp = FakeResponse(status=403)
+    resp.headers.update({"x-ratelimit-remaining": "0",
+                         "x-ratelimit-reset": "1798000000"})
+    monkeypatch.setattr(installer.requests, "get", lambda *a, **k: resp)
+    with pytest.raises(click.ClickException, match="GITHUB_TOKEN"):
+        installer.latest_release()
+
+
+def test_latest_release_sends_token(monkeypatch):
+    seen = {}
+
+    def get(url, headers=None, **kwargs):
+        seen.update(headers)
+        return FakeResponse(json_data={"tag_name": "master-1-abc1234"})
+    monkeypatch.setattr(installer.requests, "get", get)
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    assert installer.latest_commit() == "abc1234"
+    assert seen["Authorization"] == "Bearer secret"
+
+
+def test_latest_commit_none_when_offline(monkeypatch):
+    def get(*a, **k):
+        raise installer.requests.ConnectionError("offline")
+    monkeypatch.setattr(installer.requests, "get", get)
+    assert installer.latest_commit() is None
+
+
+def test_installed_commit(monkeypatch):
+    class Done:
+        stdout = "stable-diffusion.cpp version unknown, commit 96eeca1\n"
+        stderr = ""
+    monkeypatch.setattr(installer.subprocess, "run", lambda *a, **k: Done)
+    assert installer.installed_commit("sd-cli.exe") == "96eeca1"
+    Done.stdout = "something else"
+    assert installer.installed_commit("sd-cli.exe") is None
+
+
+@pytest.mark.parametrize("a, b, same", [
+    ("96eeca1", "96eeca1", True), ("96EECA1", "96eeca1", True),
+    ("96eeca1", "96eeca1f00d", True), ("96eeca1", "9c4cbc6", False),
+    (None, "9c4cbc6", False), ("96eeca1", "", False)])
+def test_same_commit(a, b, same):
+    assert installer.same_commit(a, b) is same
+
+
+@pytest.mark.parametrize("dlls, kind", [
+    (["ggml.dll", "ggml-cpu-haswell.dll"], "cpu"),
+    (["ggml.dll", "ggml-cuda.dll"], "cuda"),
+    (["ggml.dll", "ggml-vulkan.dll"], "vulkan"),
+    (["ggml.dll", "ggml-hip.dll"], None)])
+def test_build_kind(tmp_path, dlls, kind):
+    for name in dlls:
+        (tmp_path / name).write_text("dll")
+    assert installer.build_kind(tmp_path) == kind
+
+
+@pytest.fixture
+def old_build(tmp_path, monkeypatch):
+    folder = tmp_path / "tools" / "sd"
+    folder.mkdir(parents=True)
+    for name, text in (("sd-cli.exe", "old"), ("ggml.dll", "old"),
+                       ("ggml-cpu-x64.dll", "old")):
+        (folder / name).write_text(text)
+    monkeypatch.setattr(installer, "installed_commit", lambda exe: "96eeca1")
+
+    def fake_install(build, target):
+        target.mkdir(parents=True)
+        (target / "sd-cli.exe").write_text("new")
+        (target / "ggml.dll").write_text("new")
+        return target / "sd-cli.exe"
+    monkeypatch.setattr(installer, "install_build", fake_install)
+    return folder
+
+
+def test_update_build_swaps_folder_and_keeps_backup(old_build):
+    exe, backup = installer.update_build("cpu", old_build / "sd-cli.exe")
+    assert exe == old_build / "sd-cli.exe"
+    assert exe.read_text() == "new"
+    assert backup == old_build.with_name("sd.96eeca1")
+    assert (backup / "sd-cli.exe").read_text() == "old"
+    assert not old_build.with_name("sd.new").exists()
+
+
+def test_update_build_refuses_foreign_folder(tmp_path):
+    (tmp_path / "sd-cli.exe").write_text("exe")     # no ggml*.dll here
+    with pytest.raises(click.ClickException, match="doesn't look like"):
+        installer.update_build("cpu", tmp_path / "sd-cli.exe")
+
+
+def test_update_build_refuses_to_overwrite_backup(old_build):
+    old_build.with_name("sd.96eeca1").mkdir()
+    with pytest.raises(click.ClickException, match="already exists"):
+        installer.update_build("cpu", old_build / "sd-cli.exe")
+    assert (old_build / "sd-cli.exe").read_text() == "old"   # untouched
+
+
+def test_update_build_folder_in_use(old_build, monkeypatch):
+    real_rename = type(old_build).rename
+
+    def rename(self, target):
+        if self == old_build:
+            raise PermissionError("in use")
+        return real_rename(self, target)
+    monkeypatch.setattr(type(old_build), "rename", rename)
+    with pytest.raises(click.ClickException, match="still running"):
+        installer.update_build("cpu", old_build / "sd-cli.exe")
+    assert (old_build / "sd-cli.exe").read_text() == "old"
+    assert not old_build.with_name("sd.new").exists()      # cleaned up

@@ -55,9 +55,14 @@ but slowly: each image takes several minutes.
    | `SD_CLI_GPU` | sd_edit.py | Optional: `sd-cli.exe` from a CUDA or Vulkan build |
    | `SD_DEVICE` | sd_edit.py | Default for `--device` (`auto`) |
    | `SD_MIN_VRAM_GB` | sd_edit.py | VRAM a GPU needs to be picked automatically (6) |
+   | `SD_THREADS` | sd_edit.py | CPU threads for sd-cli. Default: all logical cores |
    | `INPUT_DIR` / `OUTPUT_DIR` | sd_edit.py | Default `-i` / `-o` (`data/inputs`, `data/outputs`) |
-   | `DOWNLOAD_DIR` | helpers/download.py | Where downloaded photos go |
+   | `DOWNLOAD_DIR` | helpers/download.py | Where downloaded photos go (`data/inputs`) |
    | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | helpers/download.py | Postgres connection |
+   | `GITHUB_TOKEN` | sd_edit.py init | Optional. Without a token, GitHub allows 60 release checks an hour |
+
+   **Relative paths in `.env` count from the project folder**, so the scripts work from any current
+   folder. Paths you type on the command line (`-i`, `-o`) count from where you are, as usual.
 
 ## Usage
 
@@ -99,7 +104,9 @@ when its input is piped or it runs from a scheduled task. `python sd_edit.py -h`
 
 Batch runs can be resumed: press Ctrl+C to stop, then run the same command again to continue.
 If one image fails, the batch goes on, and the failed files are listed at the end.
-If the PC becomes unresponsive, lower `THREADS` in `sd_edit.py`.
+If the PC becomes unresponsive during a run, set `SD_THREADS` lower (for example `4`). On the
+i7-1185G7 used for development, the default (all 8 logical cores) was faster than 4, at about 32 s
+per step at 256 px. Other busy programs can make a run 2 to 4 times slower.
 
 ## The init command
 
@@ -128,6 +135,7 @@ it checks everything and changes nothing.
 | `--sd-dir DIR` | the folder of `SD_CLI` | Where the CPU build of sd-cli goes. Default without `.env`: `tools\stable-diffusion.cpp`. |
 | `--models-dir DIR` | `SD_MODELS` | Where the model files go. Default without `.env`: `models\flux2-klein`. |
 | `--gpu` | `auto` | `auto`: a GPU build only for a dedicated GPU. `cuda` or `vulkan`: always download that build. `none`: never. |
+| `--update` | off | Replace installed sd-cli builds that are older than the latest release. See [Updating sd-cli](#updating-sd-cli). |
 | `-y, --yes` | off | Don't ask anything: use the default folders, download a GPU build if one is found, and save to `.env`. |
 
 Without `--sd-dir` or `--models-dir`, init asks for each folder that it needs to fill. Press Enter to accept
@@ -170,8 +178,29 @@ and asks `Download them now (sd_edit.py init)? [Y/n]`.
   (models) publish. A file that fails the check is deleted, and init stops.
 - **Interrupted downloads resume.** Downloads first go to a `.part` file: next to the model, or for
   sd-cli zips in a `.downloads` folder next to the sd-cli folder (by default `tools\.downloads\`). Run init again to continue where it stopped.
-- **Nothing installed is replaced.** init never updates an `sd-cli.exe` that already exists. To move
-  to a newer stable-diffusion.cpp release, delete or rename the sd-cli folder and run init again.
+- **Nothing installed is replaced** unless you pass `--update`; see below.
+
+### Updating sd-cli
+
+For each `sd-cli.exe` already installed, init compares its version (`sd-cli --version`) with the
+latest stable-diffusion.cpp release. If it's older, init reports this and suggests `--update`:
+
+```text
+  already installed: B:\AI\tools\stable-diffusion.cpp\sd-cli.exe (96eeca1)
+  a newer release is out (9c4cbc6); run `python sd_edit.py init --update`
+```
+
+`python sd_edit.py init --update` replaces outdated builds, the CPU build and the GPU build alike:
+
+1. The new build is downloaded and unpacked next to the old one, as `<folder>.new`.
+2. The old folder is renamed to `<folder>.<old version>`, for example `stable-diffusion.cpp.96eeca1`.
+3. The new build takes the original folder name, so `.env` needs no change.
+
+Nothing is deleted. Once the new build works, you can remove the old folder.
+
+For safety, init only replaces a folder that looks like an unpacked sd-cli release, meaning it
+contains `ggml*.dll`. If `sd-cli` is running at the time, the folder can't be moved, and init stops
+without changing anything. When GitHub can't be reached, the version check is skipped.
 
 ### Troubleshooting
 
@@ -182,6 +211,9 @@ and asks `Download them now (sd_edit.py init)? [Y/n]`.
 | `No release asset ending in …` | stable-diffusion.cpp renamed its release files. Download the zip from the [releases page](https://github.com/leejet/stable-diffusion.cpp/releases) yourself, unpack it, and set `SD_CLI`. |
 | `init downloads Windows builds only` | init works only on Windows. On Linux or macOS, get sd-cli from the releases page and the three model files from the links in [Setup](#setup), then set `SD_CLI` and `SD_MODELS`. |
 | An HTTP or connection error | Check the internet connection, or a proxy. Run init again to resume. |
+| `GitHub's limit for anonymous requests is reached` | Wait until the time shown, or set `GITHUB_TOKEN` to a [GitHub token](https://github.com/settings/tokens) (it needs no permissions). |
+| `… already exists. Remove it, then run init --update again.` | A backup from an earlier update has the same name. Delete it, if you no longer need it. |
+| `… doesn't look like an sd-cli release folder` | `SD_CLI` points into a folder with other files. Update that sd-cli by hand. |
 
 ## Using a GPU
 

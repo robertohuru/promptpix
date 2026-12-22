@@ -27,20 +27,32 @@ import installer  # noqa: E402
 # installs here by default.
 DEFAULT_SD_CLI = PROJECT / "tools" / "stable-diffusion.cpp" / "sd-cli.exe"
 DEFAULT_MODELS = PROJECT / "models" / "flux2-klein"
-THREADS = os.cpu_count() or 4  # lower this if the PC becomes unresponsive
+DEFAULT_THREADS = os.cpu_count() or 4
 # -----------------------------------------------------------------------------
 
-SD_CLI = SD_CLI_GPU = MODELS = DIFFUSION = LLM = VAE = None
+SD_CLI = SD_CLI_GPU = MODELS = DIFFUSION = LLM = VAE = THREADS = None
+
+
+def project_path(value, default) -> Path:
+    """A configured path (.env, shell or default). Relative paths count
+    from the project folder, so they work from any current folder."""
+    path = Path(value or default)
+    return path if path.is_absolute() else PROJECT / path
 
 
 def load_config():
-    """(Re)read the paths from the environment; init calls it again."""
-    global SD_CLI, SD_CLI_GPU, MODELS, DIFFUSION, LLM, VAE
-    SD_CLI = os.environ.get("SD_CLI") or str(DEFAULT_SD_CLI)
+    """(Re)read the settings from the environment; init calls it again."""
+    global SD_CLI, SD_CLI_GPU, MODELS, DIFFUSION, LLM, VAE, THREADS
+    SD_CLI = str(project_path(os.environ.get("SD_CLI"), DEFAULT_SD_CLI))
     # optional build with GPU support (CUDA for NVIDIA, Vulkan for any GPU)
-    SD_CLI_GPU = os.environ.get("SD_CLI_GPU", "")
-    MODELS = Path(os.environ.get("SD_MODELS") or DEFAULT_MODELS)
+    gpu = os.environ.get("SD_CLI_GPU")
+    SD_CLI_GPU = str(project_path(gpu, "")) if gpu else ""
+    MODELS = project_path(os.environ.get("SD_MODELS"), DEFAULT_MODELS)
     DIFFUSION, LLM, VAE = (MODELS / name for name in installer.MODEL_FILES)
+    # CPU threads for sd-cli; lower it if the PC becomes unresponsive
+    threads = os.environ.get("SD_THREADS", "")
+    THREADS = int(threads) if threads.isdigit() and int(threads) > 0 \
+        else DEFAULT_THREADS
 
 
 load_config()
@@ -52,6 +64,10 @@ NO_GPU_HELP = (
     "CPU.\nInstall a GPU build of stable-diffusion.cpp (cuda12 for NVIDIA, "
     "vulkan for AMD/Intel/NVIDIA)\nand set SD_CLI_GPU in .env to its "
     "sd-cli.exe. Check the result with --list-devices.")
+
+
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
 
 
 def list_images(folder: Path):
@@ -266,8 +282,7 @@ def main():
 @main.command(context_settings=CONTEXT)
 @click.argument("prompt", required=False)
 @click.option("-i", "--input", "input_path",
-              type=click.Path(exists=True, path_type=Path),
-              default=lambda: os.environ.get("INPUT_DIR", "data/inputs"),
+              type=click.Path(path_type=Path),
               show_default="INPUT_DIR or data/inputs",
               help="An image file, or a folder of images.")
 @click.option("-o", "--output",
@@ -343,6 +358,13 @@ def edit(ctx, prompt, input_path, output, combine, device, max_side,
             raise click.ClickException("Still missing after init: "
                                        + "; ".join(missing_setup()))
 
+    # checked after the setup, so a first run is offered init either way
+    src = input_path or project_path(os.environ.get("INPUT_DIR"),
+                                     "data/inputs")
+    if not src.exists():
+        raise click.BadParameter(f"{src} does not exist.",
+                                 param_hint="'-i' / '--input'")
+
     if not prompt:
         if not interactive:
             raise click.UsageError("Missing argument 'PROMPT'.")
@@ -354,8 +376,7 @@ def edit(ctx, prompt, input_path, output, combine, device, max_side,
         cpu_command()  # fail early if there is no CPU build either
     click.secho(f"Device: {runner.where}", fg="cyan")
     restore = not working_size  # resize results back to the original size
-    default_dir = Path(os.environ.get("OUTPUT_DIR", "data/outputs"))
-    src = input_path
+    default_dir = project_path(os.environ.get("OUTPUT_DIR"), "data/outputs")
 
     with tempfile.TemporaryDirectory() as tmp:
         # ---- single image ---------------------------------------------------
@@ -380,7 +401,8 @@ def edit(ctx, prompt, input_path, output, combine, device, max_side,
             prepared = [prepare_input(p, max_side, tmp, f"in{i}.png")
                         for i, p in enumerate(images)]
             w, h, orig = prepared[0][1:]  # output size follows the 1st image
-            click.echo(f"Combining {len(images)} images as references "
+            click.echo(f"Combining {plural(len(images), 'image')} as "
+                       "references "
                        f"(output {w}x{h}): "
                        + ", ".join(p.name for p in images))
             t0 = time.time()
@@ -393,12 +415,14 @@ def edit(ctx, prompt, input_path, output, combine, device, max_side,
         out_dir = Path(output) if output else default_dir
         todo = [p for p in images if overwrite
                 or not (out_dir / f"{p.stem}_edited.png").exists()]
-        click.echo(f"{len(images)} images in {src}: {len(todo)} to edit, "
-                   f"{len(images) - len(todo)} already done -> {out_dir}")
+        click.echo(f"{plural(len(images), 'image')} in {src}: "
+                   f"{len(todo)} to edit, {len(images) - len(todo)} "
+                   f"already done -> {out_dir}")
         if not todo:
             return
         if interactive and not click.confirm(
-                f'Apply "{prompt}" to {len(todo)} images?', default=True):
+                f'Apply "{prompt}" to {plural(len(todo), "image")}?',
+                default=True):
             return
         out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -451,9 +475,14 @@ def _find_exe(folder: Path):
               default="auto", show_default=True,
               help="Also download a GPU build of sd-cli. auto: only when a "
                    "dedicated GPU is found (CUDA for NVIDIA, else Vulkan).")
+@click.option("--update", is_flag=True,
+              help="Replace installed sd-cli builds that are older than "
+                   "the latest release (the old build is kept as a "
+                   "backup folder).")
 @click.option("-y", "--yes", is_flag=True,
               help="Don't ask anything; use the defaults.")
-def init(sd_dir=None, models_dir=None, gpu_build="auto", yes=False):
+def init(sd_dir=None, models_dir=None, gpu_build="auto", update=False,
+         yes=False):
     """Download sd-cli and the model files (about 7 GB), and save their
     paths to .env.
 
@@ -463,6 +492,36 @@ def init(sd_dir=None, models_dir=None, gpu_build="auto", yes=False):
     """
     interactive = stdin_is_terminal() and not yes
     updates = {}
+    latest = []  # the latest release's commit, fetched once when needed
+
+    def installed(exe: Path) -> Path:
+        """Report an installed build; replace it when --update and older."""
+        if not latest:
+            latest.append(installer.latest_commit())
+        have = installer.installed_commit(exe)
+        newest = latest[0]
+        click.echo(f"  already installed: {exe}"
+                   + (f" ({have})" if have else ""))
+        if not newest:
+            if update:
+                click.secho("  couldn't check GitHub for a newer release",
+                            fg="yellow")
+            return exe
+        if not have or installer.same_commit(have, newest):
+            return exe
+        if not update:
+            click.secho(f"  a newer release is out ({newest}); run "
+                        "`python sd_edit.py init --update`", fg="yellow")
+            return exe
+        kind = installer.build_kind(exe.parent)
+        if kind is None:
+            click.secho("  this build type can't be updated by init",
+                        fg="yellow")
+            return exe
+        new_exe, backup = installer.update_build(kind, exe)
+        click.secho(f"  updated {have} -> {newest}; old build kept in "
+                    f"{backup}", fg="green")
+        return new_exe
 
     # ---- sd-cli, CPU build ----------------------------------------------
     click.secho("sd-cli (stable-diffusion.cpp, CPU build)", bold=True)
@@ -474,7 +533,7 @@ def init(sd_dir=None, models_dir=None, gpu_build="auto", yes=False):
     sd_dir = sd_dir.resolve()
     exe = _find_exe(sd_dir)
     if exe:
-        click.echo(f"  already installed: {exe}")
+        exe = installed(exe)
     else:
         exe = installer.install_build("cpu", sd_dir)
         click.secho(f"  installed: {exe}", fg="green")
@@ -489,7 +548,8 @@ def init(sd_dir=None, models_dir=None, gpu_build="auto", yes=False):
             click.echo("  No dedicated GPU found, so no GPU build is "
                        "needed.")
         elif SD_CLI_GPU and Path(SD_CLI_GPU).exists():
-            click.echo(f"  GPU build already set up: {SD_CLI_GPU}")
+            click.secho("sd-cli (GPU build)", bold=True)
+            updates["SD_CLI_GPU"] = installed(Path(SD_CLI_GPU))
         else:
             label = "CUDA" if hw[0] == "cuda" else "Vulkan"
             click.secho(f"  Found {hw[1]}.", fg="cyan")
@@ -502,7 +562,7 @@ def init(sd_dir=None, models_dir=None, gpu_build="auto", yes=False):
         gpu_dir = sd_dir.parent / f"{sd_dir.name}-{kind}"
         gpu_exe = _find_exe(gpu_dir)
         if gpu_exe:
-            click.echo(f"  already installed: {gpu_exe}")
+            gpu_exe = installed(gpu_exe)
         else:
             gpu_exe = installer.install_build(kind, gpu_dir)
             click.secho(f"  installed: {gpu_exe}", fg="green")
@@ -524,7 +584,7 @@ def init(sd_dir=None, models_dir=None, gpu_build="auto", yes=False):
 
     # ---- save the paths -------------------------------------------------
     changed = {k: str(v) for k, v in updates.items()
-               if os.environ.get(k) != str(v)}
+               if project_path(os.environ.get(k), "") != Path(v)}
     if changed:
         if not interactive or click.confirm(
                 f"Save {', '.join(changed)} to {ENV_FILE}?", default=True):

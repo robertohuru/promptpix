@@ -7,8 +7,9 @@ from dotenv import load_dotenv
 
 from webp_to_jpeg import webp_to_jpeg
 
+PROJECT = Path(__file__).resolve().parent.parent
 # .env in the project root; variables already set in the shell take precedence
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+load_dotenv(PROJECT / ".env")
 
 
 def get_connection():
@@ -32,7 +33,9 @@ def download_data():
 
 
 if __name__ == "__main__":
-    DOWNLOAD_DIR = os.environ.get("DOWNLOAD_DIR", "data/inputs")
+    # relative paths count from the project folder, not the current one
+    DOWNLOAD_DIR = PROJECT / (os.environ.get("DOWNLOAD_DIR")
+                              or "data/inputs")
 
     if not os.path.exists(DOWNLOAD_DIR):
         os.makedirs(DOWNLOAD_DIR)

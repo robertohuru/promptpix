@@ -22,7 +22,8 @@ import installer  # noqa: E402
 import sd_edit    # noqa: E402
 
 REAL_ENV_FILE = PROJECT / ".env"
-ENV_KEYS = ("SD_CLI", "SD_CLI_GPU", "SD_MODELS", "SD_DEVICE",
+ENV_KEYS = ("SD_CLI", "SD_CLI_GPU", "SD_MODELS", "SD_DEVICE", "SD_THREADS",
+            "GITHUB_TOKEN",
             "INPUT_DIR", "OUTPUT_DIR")
 
 
