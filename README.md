@@ -74,6 +74,14 @@ If the PC becomes unresponsive, lower `THREADS` in `sd_edit.py`.
 python helpers\download.py
 ```
 
-This reads `id, name, content` from the Postgres table `photoshoot`. `content` is a WebP URL
+To convert a single WebP by hand, run the following. The source can be a `.webp` file, a URL, a data URI, or a
+text file that holds a data URI. If you leave out the output, the result goes to `OUTPUT_DIR\<name>.jpg`.
+
+```powershell
+python helpers\webp_to_jpeg.py photo.webp                # -> data\outputs\photo.jpg
+python helpers\webp_to_jpeg.py photo.webp out.jpg -q 80
+```
+
+`download.py` reads `id, name, content` from the Postgres table `photoshoot`. `content` is a WebP URL
 or data URI. Each image is saved as a JPEG named `name` in `DOWNLOAD_DIR`. Run it from the
 project root.

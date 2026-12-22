@@ -7,13 +7,19 @@ Accepts any of:
   - a regular .webp file path
 
 Usage:
-  python webp_to_jpeg.py <url | data-uri | file> <output.jpg>
+  python helpers\\webp_to_jpeg.py <url | data-uri | file> [output] [-q QUALITY]
 
-Requires: pip install requests pillow
+  output may be a .jpg file or a folder. If omitted, the result goes to
+  OUTPUT_DIR (default data/outputs) as <source name>.jpg.
+
+Requires: pip install requests pillow python-dotenv
 """
+import argparse
 import base64
 import io
 import os
+from pathlib import Path
+from urllib.parse import urlparse
 
 import requests
 from PIL import Image
@@ -78,9 +84,43 @@ def webp_to_jpeg(source: str, dest_path: str, quality: int = 90) -> None:
         f.write(jpeg)
 
 
+def default_name(source: str) -> str:
+    """<stem>.jpg from a file path or URL; 'converted.jpg' for a data URI."""
+    source = source.strip()
+    if source.startswith("data:"):
+        return "converted.jpg"
+    path = urlparse(source).path if source.startswith(("http://", "https://")) else source
+    stem = Path(path).stem
+    return f"{stem or 'converted'}.jpg"
+
+
+def main():
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("source", help="URL, data URI, data-URI text file, or .webp file")
+    ap.add_argument("output", nargs="?",
+                    help="output .jpg file or folder (default: OUTPUT_DIR)")
+    ap.add_argument("-q", "--quality", type=int, default=90,
+                    help="JPEG quality 1-95 (default 90)")
+    args = ap.parse_args()
+
+    if args.output is None:
+        dest = Path(os.environ.get("OUTPUT_DIR", "data/outputs")) / default_name(args.source)
+    else:
+        dest = Path(args.output)
+        if dest.is_dir() or args.output.endswith(("/", "\\")):
+            dest = dest / default_name(args.source)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        webp_to_jpeg(args.source, str(dest), args.quality)
+    except (ValueError, OSError, requests.RequestException) as e:
+        raise SystemExit(f"Failed: {e}")
+    print(f"Saved {dest}")
+
+
 if __name__ == "__main__":
-    source = "source.webp"
-    dest_path = os.path.join(os.environ.get(
-        "OUTPUT_DIR", "data/outputs"), "source.jpg")
-    webp_to_jpeg(source, dest_path)
-    print(f"Saved {dest_path}")
+    main()
