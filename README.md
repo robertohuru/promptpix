@@ -1,9 +1,9 @@
 # ImageTool
 
 Edit photos with a text prompt, either one at a time or a whole folder at once. It uses
-FLUX.2 Klein 4B running on the CPU through
-[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), so no GPU is needed.
-It is slow, though: each image takes a few minutes.
+FLUX.2 Klein 4B through [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp).
+It runs on a capable GPU when one is available and on the CPU otherwise. On the CPU it works,
+but slowly: each image takes several minutes.
 
 | Before | After ("remove watermarks") |
 |---|---|
@@ -13,6 +13,7 @@ It is slow, though: each image takes a few minutes.
 
 1. **sd-cli:** download the Windows CPU build (`sd-master-…-bin-win-cpu-x64.zip`) from the
    [stable-diffusion.cpp releases](https://github.com/leejet/stable-diffusion.cpp/releases) and unzip it.
+   For a GPU, also download a GPU build into its own folder (see [Using a GPU](#using-a-gpu)).
 2. **Models:** put these three files together in one folder:
 
    | File | Source |
@@ -33,7 +34,10 @@ It is slow, though: each image takes a few minutes.
 
    | Variable | Used by | Meaning |
    |---|---|---|
-   | `SD_CLI` | sd_edit.py | Path to `sd-cli.exe` |
+   | `SD_CLI` | sd_edit.py | Path to `sd-cli.exe` (CPU build) |
+   | `SD_CLI_GPU` | sd_edit.py | Optional: `sd-cli.exe` from a CUDA or Vulkan build |
+   | `SD_DEVICE` | sd_edit.py | Default for `--device` (`auto`) |
+   | `SD_MIN_VRAM_GB` | sd_edit.py | VRAM a GPU needs to be picked automatically (6) |
    | `SD_MODELS` | sd_edit.py | Folder that holds the three model files |
    | `INPUT_DIR` / `OUTPUT_DIR` | sd_edit.py | Default `-i` / `-o` (`data/inputs`, `data/outputs`) |
    | `DOWNLOAD_DIR` | helpers/download.py | Where downloaded photos go |
@@ -54,19 +58,49 @@ python sd_edit.py "make the sweater red" -i C:\photos -o C:\photos_out
 
 # All images in a folder used together as references for ONE result
 python sd_edit.py "put the person from image 1 in the scene from image 2" -i C:\photos --combine -o result.png
+
+# No prompt: you are asked for it
+python sd_edit.py -i photo.jpg
 ```
+
+Run interactively, the tool asks for a missing prompt, confirms before a batch starts, and asks
+before it uses a weak GPU. `-y` skips every question and uses the defaults. The tool also never asks
+when its input is piped or it runs from a scheduled task. `python sd_edit.py -h` lists all options.
 
 | Option | Default | Notes |
 |---|---|---|
+| `-d, --device` | auto | `auto`, `gpu`, `cpu`, or a device name such as `vulkan0`. See [Using a GPU](#using-a-gpu). |
 | `--max-side N` | 768 | The model works at this size (longest side). Smaller is faster. `0` keeps full size, which is slow and uses a lot of RAM. |
 | `--working-size` | off | Keep the result at the working size instead of scaling it back to the original size. |
 | `--steps N` | 4 | Klein 4B is distilled for 4 steps. |
 | `--seed N` | -1 (random) | |
 | `--overwrite` | off | Batch mode skips images that are already done. This flag redoes them. |
+| `-y, --yes` | off | Don't ask anything. |
+| `--list-devices` | | Show which devices each sd-cli build can use, and which one `auto` picks. |
 
 Batch runs can be resumed: press Ctrl+C to stop, then run the same command again to continue.
 If one image fails, the batch goes on, and the failed files are listed at the end.
 If the PC becomes unresponsive, lower `THREADS` in `sd_edit.py`.
+
+## Using a GPU
+
+sd-cli can only use the hardware its build supports, and the CPU build supports only the CPU.
+To use a GPU:
+
+1. From the same releases page, download the build for your GPU and unzip it into its own folder:
+   - **NVIDIA:** `…-bin-win-cuda12-x64.zip`. This is usually the fastest option.
+   - **AMD, Intel Arc or NVIDIA:** `…-bin-win-vulkan-x64.zip`.
+2. Set `SD_CLI_GPU` in `.env` to that build's `sd-cli.exe`.
+3. Run `python sd_edit.py --list-devices` to see what was found.
+
+`--device auto` (the default) uses a GPU only when it is likely to beat the CPU: a dedicated GPU
+with at least `SD_MIN_VRAM_GB` (6 GB) of VRAM. When there are several, CUDA is preferred over Vulkan,
+and then the GPU with more VRAM. For an integrated GPU (such as Intel Iris Xe) or a small card, the
+tool asks whether to use it anyway; with `-y` it stays on the CPU. `--device gpu` always uses the
+best GPU, and `--device vulkan0` (or any name from `--list-devices`) picks a specific one. If a GPU
+that `auto` picked fails, for example by running out of memory, the run continues on the CPU.
+
+On a GPU you can usually raise `--max-side` (to 1024, for example) for sharper results.
 
 ## Getting the source photos from the database
 

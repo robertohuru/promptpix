@@ -1,6 +1,7 @@
 # sd_edit.py
 Pillow
 python-dotenv
+click
 
 # helpers/ (download from Postgres, WebP -> JPEG)
 requests
