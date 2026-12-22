@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `requirements.txt` and `requirements-dev.txt` pin exact versions, so
+  installs are repeatable. Dependabot proposes updates weekly.
+
 ## [0.1.2] - 2026-12-22
 
 ### Changed
