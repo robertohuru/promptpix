@@ -18,5 +18,8 @@ tools/
 models/
 .pytest_cache/
 
-# Claude Code instructions (kept locally)
+# Claude Code files (kept locally, never committed)
 CLAUDE.md
+CLAUDE.local.md
+PROGRESS.md
+.claude/
