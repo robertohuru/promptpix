@@ -250,6 +250,8 @@ The tests take about a second. They never run sd-cli, never download anything, a
 your `.env`. They cover device detection, the choice of GPU or CPU, the questions the tool asks,
 `init`, and the download code (resuming, checksums, disk space).
 
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Getting the source photos from the database
 
 ```powershell
