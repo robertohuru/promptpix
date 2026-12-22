@@ -4,7 +4,7 @@ All notable changes to promptpix are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
-## 0.1.0 - 2026-12-22
+## [0.1.0] - 2026-12-22
 
 First release.
 
@@ -36,3 +36,5 @@ First release.
 - pytest suite (138 tests) that runs without sd-cli, the network or the real
   `.env`.
 - README, `.env.example`, MIT license, and generated example images.
+
+[0.1.0]: https://github.com/robertohuru/promptpix/releases/tag/v0.1.0
