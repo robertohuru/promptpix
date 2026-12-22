@@ -277,3 +277,8 @@ promptpix is released under the [MIT License](LICENSE).
 [FLUX.2 Klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) and its VAE
 (Apache 2.0), and [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (Apache 2.0).
 The sample images in `example/` were generated with this tool.
+
+## Acknowledgements
+
+Developed with the help of [Claude Code](https://claude.com/claude-code). All changes were
+reviewed and tested by the author.
