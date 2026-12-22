@@ -2,7 +2,7 @@
 Pillow
 python-dotenv
 click
+requests        # `sd_edit.py init` downloads; helpers/ use it too
 
 # helpers/ (download from Postgres, WebP -> JPEG)
-requests
 psycopg2

@@ -36,10 +36,7 @@ but slowly: each image takes several minutes.
    | `Qwen3-4B-Q4_K_M.gguf` | 2.5 GB | huggingface.co/unsloth/Qwen3-4B-GGUF |
    | `flux2-vae.safetensors` | 168 MB | huggingface.co/black-forest-labs/FLUX.2-klein-4B (`vae/diffusion_pytorch_model.safetensors`) |
 
-   - Disk space is checked before anything downloads.
-   - Every file is checked against the SHA-256 published by GitHub or Hugging Face.
-   - If a download is interrupted, run `init` again to resume it.
-   - Options: `--sd-dir`, `--models-dir`, `--gpu auto|cuda|vulkan|none`, and `-y` to accept all defaults.
+   See [The init command](#the-init-command) for its options, what it asks, and troubleshooting.
 
    You don't have to run `init` first. If `SD_CLI` or `SD_MODELS` is unset or points at missing
    files, `sd_edit.py` lists what is missing and offers to run `init`, then carries on with the edit.
@@ -80,6 +77,9 @@ python sd_edit.py "put the person from image 1 in the scene from image 2" -i C:\
 
 # No prompt: you are asked for it
 python sd_edit.py -i photo.jpg
+
+# Download sd-cli and the models (first-time setup; safe to run again)
+python sd_edit.py init
 ```
 
 Run interactively, the tool asks for a missing prompt, confirms before a batch starts, and asks
@@ -100,6 +100,88 @@ when its input is piped or it runs from a scheduled task. `python sd_edit.py -h`
 Batch runs can be resumed: press Ctrl+C to stop, then run the same command again to continue.
 If one image fails, the batch goes on, and the failed files are listed at the end.
 If the PC becomes unresponsive, lower `THREADS` in `sd_edit.py`.
+
+## The init command
+
+`python sd_edit.py init` gets everything `sd_edit.py` needs and saves the locations in `.env`.
+It only downloads what is missing, so you can run it again at any time. On a complete setup,
+it checks everything and changes nothing.
+
+### What it does, in order
+
+1. **sd-cli, CPU build.** If there is no `sd-cli.exe` in the target folder, it downloads the CPU
+   build from the latest stable-diffusion.cpp release and unpacks it.
+2. **sd-cli, GPU build.** This step only happens if a dedicated GPU is found.
+   - The check uses `nvidia-smi` for NVIDIA and `vulkaninfo` for other GPUs.
+   - It asks whether to download the matching build: CUDA (about 1 GB, including the CUDA runtime)
+     or Vulkan (33 MB).
+   - The build goes next to the CPU build, for example `tools\stable-diffusion.cpp-cuda`.
+   - Integrated graphics are skipped.
+3. **Model files.** It downloads whichever of the three files are missing (about 7 GB in total).
+4. **`.env`.** It shows which of `SD_CLI`, `SD_CLI_GPU` and `SD_MODELS` changed and asks before
+   saving them. Nothing else in `.env` is touched. The new paths also apply to the current run.
+
+### Options
+
+| Option | Default | Notes |
+|---|---|---|
+| `--sd-dir DIR` | the folder of `SD_CLI` | Where the CPU build of sd-cli goes. Default without `.env`: `tools\stable-diffusion.cpp`. |
+| `--models-dir DIR` | `SD_MODELS` | Where the model files go. Default without `.env`: `models\flux2-klein`. |
+| `--gpu` | `auto` | `auto`: a GPU build only for a dedicated GPU. `cuda` or `vulkan`: always download that build. `none`: never. |
+| `-y, --yes` | off | Don't ask anything: use the default folders, download a GPU build if one is found, and save to `.env`. |
+
+Without `--sd-dir` or `--models-dir`, init asks for each folder that it needs to fill. Press Enter to accept
+the default shown in brackets.
+
+### Example: first run on a new PC
+
+```text
+> python sd_edit.py init
+sd-cli (stable-diffusion.cpp, CPU build)
+  Install sd-cli into [B:\Software\ImageTool\tools\stable-diffusion.cpp]:
+  sd-master-9c4cbc6-bin-win-cpu-x64.zip  [####################################]  100%
+  checking sd-master-9c4cbc6-bin-win-cpu-x64.zip...
+  installed: B:\Software\ImageTool\tools\stable-diffusion.cpp\sd-cli.exe
+  No dedicated GPU found, so no GPU build is needed.
+Model files
+  Folder for the model files (about 7 GB) [B:\Software\ImageTool\models\flux2-klein]:
+  flux-2-klein-4b-Q8_0.gguf  [##############----------------------]   38%  00:06:12
+  ...
+  all model files present in B:\Software\ImageTool\models\flux2-klein
+Save SD_CLI, SD_MODELS to B:\Software\ImageTool\.env? [Y/n]:
+Saved to B:\Software\ImageTool\.env
+Ready. Try: python sd_edit.py "remove watermarks" -i photo.jpg
+```
+
+### Started from sd_edit.py
+
+When `SD_CLI` or `SD_MODELS` is unset or points at missing files, `sd_edit.py` lists what is missing
+and asks `Download them now (sd_edit.py init)? [Y/n]`.
+- **Yes:** init runs as above, and then your edit continues.
+- **No:** it stops with a hint.
+- **No terminal** (`-y`, piped input, or a scheduled task): it never downloads on its own. It stops
+  and tells you to run `init`.
+
+### Downloads and checks
+
+- **Disk space** is checked before anything is downloaded. init stops if the drive lacks room for
+  the files it still needs.
+- **Checksums:** every file is checked against the SHA-256 that GitHub (sd-cli zips) or Hugging Face
+  (models) publish. A file that fails the check is deleted, and init stops.
+- **Interrupted downloads resume.** Downloads first go to a `.part` file: next to the model, or for
+  sd-cli zips in a `.downloads` folder next to the sd-cli folder (by default `tools\.downloads\`). Run init again to continue where it stopped.
+- **Nothing installed is replaced.** init never updates an `sd-cli.exe` that already exists. To move
+  to a newer stable-diffusion.cpp release, delete or rename the sd-cli folder and run init again.
+
+### Troubleshooting
+
+| Message | What to do |
+|---|---|
+| `Not enough disk space on X:` | Free space, or pick another drive with `--models-dir` / `--sd-dir`. |
+| `checksum mismatch, deleted the download` | Usually a broken connection. Run init again. If it keeps failing, a proxy or antivirus may be changing the download. |
+| `No release asset ending in …` | stable-diffusion.cpp renamed its release files. Download the zip from the [releases page](https://github.com/leejet/stable-diffusion.cpp/releases) yourself, unpack it, and set `SD_CLI`. |
+| `init downloads Windows builds only` | init works only on Windows. On Linux or macOS, get sd-cli from the releases page and the three model files from the links in [Setup](#setup), then set `SD_CLI` and `SD_MODELS`. |
+| An HTTP or connection error | Check the internet connection, or a proxy. Run init again to resume. |
 
 ## Using a GPU
 
