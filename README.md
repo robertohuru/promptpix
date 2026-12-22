@@ -11,34 +11,53 @@ but slowly: each image takes several minutes.
 
 ## Setup
 
-1. **sd-cli:** download the Windows CPU build (`sd-master-…-bin-win-cpu-x64.zip`) from the
-   [stable-diffusion.cpp releases](https://github.com/leejet/stable-diffusion.cpp/releases) and unzip it.
-   For a GPU, also download a GPU build into its own folder (see [Using a GPU](#using-a-gpu)).
-2. **Models:** put these three files together in one folder:
-
-   | File | Source |
-   |---|---|
-   | `flux-2-klein-4b-Q8_0.gguf` | huggingface.co/leejet/FLUX.2-klein-4B-GGUF |
-   | `Qwen3-4B-Q4_K_M.gguf` | huggingface.co/unsloth/Qwen3-4B-GGUF |
-   | `flux2-vae.safetensors` | huggingface.co/black-forest-labs/FLUX.2-klein-4B (`vae/diffusion_pytorch_model.safetensors`, renamed) |
-
-3. **Python 3.12 environment:**
+1. **Python 3.12 environment:**
 
    ```powershell
    python -m venv .venv
    .venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
-4. **Configuration:** copy `.env.example` to `.env` in the project root and fill it in. The scripts
-   load it automatically. Variables already set in your shell take precedence.
+2. **sd-cli and the models:** run `init`. It downloads everything that is missing and saves the
+   paths to `.env`:
+
+   ```powershell
+   python sd_edit.py init
+   ```
+
+   init asks where to put things. The defaults are `tools\stable-diffusion.cpp` and
+   `models\flux2-klein` in this folder, or the folders already set in `.env`.
+
+   | Download | Size | Source |
+   |---|---|---|
+   | sd-cli, CPU build | 21 MB | latest [stable-diffusion.cpp release](https://github.com/leejet/stable-diffusion.cpp/releases) (`…-bin-win-cpu-x64.zip`) |
+   | sd-cli, GPU build | 33 MB (Vulkan) or 1 GB (CUDA) | the same release. Only downloaded when a dedicated GPU is found; see [Using a GPU](#using-a-gpu) |
+   | `flux-2-klein-4b-Q8_0.gguf` | 4.3 GB | huggingface.co/leejet/FLUX.2-klein-4B-GGUF |
+   | `Qwen3-4B-Q4_K_M.gguf` | 2.5 GB | huggingface.co/unsloth/Qwen3-4B-GGUF |
+   | `flux2-vae.safetensors` | 168 MB | huggingface.co/black-forest-labs/FLUX.2-klein-4B (`vae/diffusion_pytorch_model.safetensors`) |
+
+   - Disk space is checked before anything downloads.
+   - Every file is checked against the SHA-256 published by GitHub or Hugging Face.
+   - If a download is interrupted, run `init` again to resume it.
+   - Options: `--sd-dir`, `--models-dir`, `--gpu auto|cuda|vulkan|none`, and `-y` to accept all defaults.
+
+   You don't have to run `init` first. If `SD_CLI` or `SD_MODELS` is unset or points at missing
+   files, `sd_edit.py` lists what is missing and offers to run `init`, then carries on with the edit.
+
+   To install by hand instead, put `sd-cli.exe` and the three model files anywhere and set
+   `SD_CLI` and `SD_MODELS` in `.env`.
+
+3. **Configuration:** `init` writes the paths to `.env`. For the other settings, copy what you need
+   from `.env.example`. The scripts load `.env` automatically, and variables already set in your
+   shell take precedence.
 
    | Variable | Used by | Meaning |
    |---|---|---|
-   | `SD_CLI` | sd_edit.py | Path to `sd-cli.exe` (CPU build) |
+   | `SD_CLI` | sd_edit.py | Path to `sd-cli.exe` (CPU build). Default: `tools\stable-diffusion.cpp\sd-cli.exe` |
+   | `SD_MODELS` | sd_edit.py | Folder that holds the three model files. Default: `models\flux2-klein` |
    | `SD_CLI_GPU` | sd_edit.py | Optional: `sd-cli.exe` from a CUDA or Vulkan build |
    | `SD_DEVICE` | sd_edit.py | Default for `--device` (`auto`) |
    | `SD_MIN_VRAM_GB` | sd_edit.py | VRAM a GPU needs to be picked automatically (6) |
-   | `SD_MODELS` | sd_edit.py | Folder that holds the three model files |
    | `INPUT_DIR` / `OUTPUT_DIR` | sd_edit.py | Default `-i` / `-o` (`data/inputs`, `data/outputs`) |
    | `DOWNLOAD_DIR` | helpers/download.py | Where downloaded photos go |
    | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | helpers/download.py | Postgres connection |
@@ -85,13 +104,11 @@ If the PC becomes unresponsive, lower `THREADS` in `sd_edit.py`.
 ## Using a GPU
 
 sd-cli can only use the hardware its build supports, and the CPU build supports only the CPU.
-To use a GPU:
-
-1. From the same releases page, download the build for your GPU and unzip it into its own folder:
-   - **NVIDIA:** `…-bin-win-cuda12-x64.zip`. This is usually the fastest option.
-   - **AMD, Intel Arc or NVIDIA:** `…-bin-win-vulkan-x64.zip`.
-2. Set `SD_CLI_GPU` in `.env` to that build's `sd-cli.exe`.
-3. Run `python sd_edit.py --list-devices` to see what was found.
+`init` handles this. When it finds a dedicated GPU, it offers the matching build: CUDA for NVIDIA,
+Vulkan for others. It installs that build next to the CPU build (`tools\stable-diffusion.cpp-cuda`
+or `-vulkan`) and sets `SD_CLI_GPU`. An integrated GPU gets no GPU build, because it is rarely faster
+than the CPU. To force a build, use `python sd_edit.py init --gpu cuda` (or `vulkan`). Then run
+`python sd_edit.py --list-devices` to see what sd-cli can use.
 
 `--device auto` (the default) uses a GPU only when it is likely to beat the CPU: a dedicated GPU
 with at least `SD_MIN_VRAM_GB` (6 GB) of VRAM. When there are several, CUDA is preferred over Vulkan,

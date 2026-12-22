@@ -1,6 +1,7 @@
 """Edit photos with a text prompt using FLUX.2 Klein 4B through
 stable-diffusion.cpp (sd-cli). Runs on a capable GPU when one is available,
-otherwise on the CPU. Setup (sd-cli builds, model files, .env): README.md.
+otherwise on the CPU. `python sd_edit.py init` downloads sd-cli and the
+models; see README.md.
 """
 import os
 import subprocess
@@ -10,27 +11,39 @@ import time
 from pathlib import Path
 
 import click
-from dotenv import load_dotenv
+from dotenv import load_dotenv, set_key
 from PIL import Image
 
+PROJECT = Path(__file__).resolve().parent
+ENV_FILE = PROJECT / ".env"
 # .env next to this script; variables already set in the shell take precedence
-load_dotenv(Path(__file__).resolve().parent / ".env")
+load_dotenv(ENV_FILE)
 
-import devices  # noqa: E402  (reads SD_MIN_VRAM_GB, so after load_dotenv)
+import devices    # noqa: E402  (reads SD_MIN_VRAM_GB, so after load_dotenv)
+import installer  # noqa: E402
 
 # ----------------------------- CONFIG ---------------------------------------
-SD_CLI = os.environ.get(
-    "SD_CLI", r"B:\AI\tools\stable-diffusion.cpp\sd-cli.exe")
-# optional second build with GPU support (CUDA for NVIDIA, Vulkan for any GPU)
-SD_CLI_GPU = os.environ.get("SD_CLI_GPU", "")
-MODELS = Path(os.environ.get(
-    "SD_MODELS", r"B:\AI\models\flux2-klein"))
-
-DIFFUSION = MODELS / "flux-2-klein-4b-Q8_0.gguf"
-LLM = MODELS / "Qwen3-4B-Q4_K_M.gguf"
-VAE = MODELS / "flux2-vae.safetensors"
+# Used when neither .env nor the shell sets SD_CLI / SD_MODELS; `init`
+# installs here by default.
+DEFAULT_SD_CLI = PROJECT / "tools" / "stable-diffusion.cpp" / "sd-cli.exe"
+DEFAULT_MODELS = PROJECT / "models" / "flux2-klein"
 THREADS = os.cpu_count() or 4  # lower this if the PC becomes unresponsive
 # -----------------------------------------------------------------------------
+
+SD_CLI = SD_CLI_GPU = MODELS = DIFFUSION = LLM = VAE = None
+
+
+def load_config():
+    """(Re)read the paths from the environment; init calls it again."""
+    global SD_CLI, SD_CLI_GPU, MODELS, DIFFUSION, LLM, VAE
+    SD_CLI = os.environ.get("SD_CLI") or str(DEFAULT_SD_CLI)
+    # optional build with GPU support (CUDA for NVIDIA, Vulkan for any GPU)
+    SD_CLI_GPU = os.environ.get("SD_CLI_GPU", "")
+    MODELS = Path(os.environ.get("SD_MODELS") or DEFAULT_MODELS)
+    DIFFUSION, LLM, VAE = (MODELS / name for name in installer.MODEL_FILES)
+
+
+load_config()
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
@@ -89,7 +102,20 @@ def cpu_command() -> list:
     if SD_CLI_GPU and Path(SD_CLI_GPU).exists():
         return [SD_CLI_GPU, "--backend", "CPU"]  # GPU builds include the CPU
     raise click.ClickException(
-        f"sd-cli not found: {SD_CLI}\nSet SD_CLI in .env (see README.md).")
+        f"sd-cli not found: {SD_CLI}\nRun `python sd_edit.py init`, or set "
+        "SD_CLI in .env.")
+
+
+def missing_setup() -> list:
+    """What is missing to run an edit (empty when ready)."""
+    missing = []
+    if not (Path(SD_CLI).exists()
+            or (SD_CLI_GPU and Path(SD_CLI_GPU).exists())):
+        missing.append(f"sd-cli      {SD_CLI}")
+    for p in (DIFFUSION, LLM, VAE):
+        if not p.exists():
+            missing.append(f"model file  {p}")
+    return missing
 
 
 def choose_device(choice: str, interactive: bool):
@@ -192,7 +218,8 @@ def show_devices(ctx, _param, value):
         if not cli:
             continue
         if not Path(cli).exists():
-            click.secho("  not found", fg="red")
+            click.secho("  not found (run: python sd_edit.py init)",
+                        fg="red")
             continue
         devs = devices.list_devices(cli)
         if not devs:
@@ -217,8 +244,26 @@ def show_devices(ctx, _param, value):
 
 # ----------------------------- CLI ------------------------------------------
 
-@click.command(context_settings={"help_option_names": ["-h", "--help"],
-                                 "max_content_width": 100})
+CONTEXT = {"help_option_names": ["-h", "--help"], "max_content_width": 100}
+
+
+class DefaultGroup(click.Group):
+    """`sd_edit.py init ...` runs init; anything else runs edit, so
+    `sd_edit.py "prompt" -i photo.jpg` keeps working."""
+
+    def parse_args(self, ctx, args):
+        if not args or args[0] not in self.commands:
+            args = ["edit", *args]
+        return super().parse_args(ctx, args)
+
+
+@click.group(cls=DefaultGroup, context_settings=CONTEXT)
+def main():
+    """Edit photos with a text prompt (edit, the default) or download
+    sd-cli and the models (init)."""
+
+
+@main.command(context_settings=CONTEXT)
 @click.argument("prompt", required=False)
 @click.option("-i", "--input", "input_path",
               type=click.Path(exists=True, path_type=Path),
@@ -256,9 +301,14 @@ def show_devices(ctx, _param, value):
 @click.option("--list-devices", is_flag=True, expose_value=False,
               is_eager=True, callback=show_devices,
               help="Show the devices sd-cli can use, and exit.")
-def main(prompt, input_path, output, combine, device, max_side,
+@click.pass_context
+def edit(ctx, prompt, input_path, output, combine, device, max_side,
          working_size, steps, seed, overwrite, yes):
     """Edit an image, or every image in a folder, as PROMPT describes.
+
+    This is the default command: `sd_edit.py "prompt"` is the same as
+    `sd_edit.py edit "prompt"`. First time? `sd_edit.py init` downloads
+    sd-cli and the model files.
 
     \b
     Examples:
@@ -275,11 +325,23 @@ def main(prompt, input_path, output, combine, device, max_side,
     """
     interactive = stdin_is_terminal() and not yes
 
-    for p in (DIFFUSION, LLM, VAE):
-        if not p.exists():
-            raise click.ClickException(
-                f"Missing model file: {p}\nSet SD_MODELS in .env "
-                "(see README.md).")
+    missing = missing_setup()
+    if missing:
+        click.secho("stable-diffusion.cpp or the model files are missing:",
+                    fg="yellow")
+        for line in missing:
+            click.echo(f"  {line}")
+        hint = ("Run `python sd_edit.py init` to download them, or set "
+                "SD_CLI / SD_MODELS in .env.")
+        if not interactive:
+            raise click.ClickException(hint)
+        if not click.confirm("Download them now (sd_edit.py init)?",
+                             default=True):
+            raise click.ClickException(hint)
+        ctx.invoke(init)
+        if missing_setup():
+            raise click.ClickException("Still missing after init: "
+                                       + "; ".join(missing_setup()))
 
     if not prompt:
         if not interactive:
@@ -367,6 +429,113 @@ def main(prompt, input_path, output, combine, device, max_side,
         if failed:
             click.secho("Failed: " + ", ".join(failed), fg="red")
             sys.exit(1)
+
+
+def _find_exe(folder: Path):
+    """sd-cli.exe in folder (or below it), or None."""
+    if (folder / "sd-cli.exe").exists():
+        return folder / "sd-cli.exe"
+    found = sorted(folder.rglob("sd-cli.exe")) if folder.is_dir() else []
+    return found[0] if found else None
+
+
+@main.command(context_settings=CONTEXT)
+@click.option("--sd-dir", type=click.Path(file_okay=False, path_type=Path),
+              help="Folder for the CPU build of sd-cli. "
+                   "Default: the folder of SD_CLI.")
+@click.option("--models-dir",
+              type=click.Path(file_okay=False, path_type=Path),
+              help="Folder for the model files. Default: SD_MODELS.")
+@click.option("--gpu", "gpu_build",
+              type=click.Choice(["auto", "cuda", "vulkan", "none"]),
+              default="auto", show_default=True,
+              help="Also download a GPU build of sd-cli. auto: only when a "
+                   "dedicated GPU is found (CUDA for NVIDIA, else Vulkan).")
+@click.option("-y", "--yes", is_flag=True,
+              help="Don't ask anything; use the defaults.")
+def init(sd_dir=None, models_dir=None, gpu_build="auto", yes=False):
+    """Download sd-cli and the model files (about 7 GB), and save their
+    paths to .env.
+
+    Only what is missing is downloaded. An interrupted download resumes
+    when you run init again. Downloads are checked against the SHA-256
+    published by GitHub and Hugging Face.
+    """
+    interactive = stdin_is_terminal() and not yes
+    updates = {}
+
+    # ---- sd-cli, CPU build ----------------------------------------------
+    click.secho("sd-cli (stable-diffusion.cpp, CPU build)", bold=True)
+    if sd_dir is None:
+        sd_dir = Path(SD_CLI).parent
+        if interactive and not _find_exe(sd_dir):
+            sd_dir = Path(click.prompt("  Install sd-cli into",
+                                      default=str(sd_dir)))
+    sd_dir = sd_dir.resolve()
+    exe = _find_exe(sd_dir)
+    if exe:
+        click.echo(f"  already installed: {exe}")
+    else:
+        exe = installer.install_build("cpu", sd_dir)
+        click.secho(f"  installed: {exe}", fg="green")
+    updates["SD_CLI"] = exe
+
+    # ---- sd-cli, GPU build (only for a dedicated GPU) -------------------
+    kind = None if gpu_build == "none" else gpu_build
+    if gpu_build == "auto":
+        hw = devices.dedicated_gpu()
+        kind = None
+        if hw is None:
+            click.echo("  No dedicated GPU found, so no GPU build is "
+                       "needed.")
+        elif SD_CLI_GPU and Path(SD_CLI_GPU).exists():
+            click.echo(f"  GPU build already set up: {SD_CLI_GPU}")
+        else:
+            label = "CUDA" if hw[0] == "cuda" else "Vulkan"
+            click.secho(f"  Found {hw[1]}.", fg="cyan")
+            if not interactive or click.confirm(
+                    f"  Also download the {label} build of sd-cli so the "
+                    "GPU can be used?", default=True):
+                kind = hw[0]
+    if kind:
+        click.secho(f"sd-cli ({kind} build)", bold=True)
+        gpu_dir = sd_dir.parent / f"{sd_dir.name}-{kind}"
+        gpu_exe = _find_exe(gpu_dir)
+        if gpu_exe:
+            click.echo(f"  already installed: {gpu_exe}")
+        else:
+            gpu_exe = installer.install_build(kind, gpu_dir)
+            click.secho(f"  installed: {gpu_exe}", fg="green")
+        updates["SD_CLI_GPU"] = gpu_exe
+
+    # ---- model files ----------------------------------------------------
+    click.secho("Model files", bold=True)
+    if models_dir is None:
+        models_dir = MODELS
+        if interactive and not all(
+                (models_dir / n).exists() for n in installer.MODEL_FILES):
+            models_dir = Path(click.prompt(
+                "  Folder for the model files (about 7 GB)",
+                default=str(models_dir)))
+    models_dir = models_dir.resolve()
+    installer.install_models(models_dir)
+    click.secho(f"  all model files present in {models_dir}", fg="green")
+    updates["SD_MODELS"] = models_dir
+
+    # ---- save the paths -------------------------------------------------
+    changed = {k: str(v) for k, v in updates.items()
+               if os.environ.get(k) != str(v)}
+    if changed:
+        if not interactive or click.confirm(
+                f"Save {', '.join(changed)} to {ENV_FILE}?", default=True):
+            ENV_FILE.touch(exist_ok=True)
+            for key, value in changed.items():
+                set_key(str(ENV_FILE), key, value, quote_mode="never")
+            click.echo(f"Saved to {ENV_FILE}")
+        os.environ.update(changed)  # for the rest of this run
+        load_config()
+    click.secho("Ready. Try: python sd_edit.py \"remove watermarks\" "
+                "-i photo.jpg", fg="green")
 
 
 if __name__ == "__main__":

@@ -88,14 +88,15 @@ def _run(cmd, timeout=60) -> str:
 
 @lru_cache(maxsize=None)
 def _vulkan_types() -> dict:
-    """deviceName -> True if integrated, from `vulkaninfo --summary`."""
+    """deviceName -> deviceType (e.g. PHYSICAL_DEVICE_TYPE_DISCRETE_GPU),
+    from `vulkaninfo --summary`."""
     out, types, kind = _run(["vulkaninfo", "--summary"], timeout=30), {}, None
     for line in out.splitlines():
         line = line.strip()
         if line.startswith("deviceType"):
             kind = line.split("=", 1)[1].strip()
         elif line.startswith("deviceName") and kind:
-            types[line.split("=", 1)[1].strip()] = "INTEGRATED" in kind
+            types[line.split("=", 1)[1].strip()] = kind
             kind = None
     return types
 
@@ -161,14 +162,32 @@ def list_devices(cli: str) -> tuple:
         name, description = (part.strip() for part in line.split("\t", 1))
         dev = Device(name, description, cli)
         if dev.is_gpu:
-            dev.integrated = _lookup(_vulkan_types(), description)
-            if dev.integrated is None:
+            kind = _lookup(_vulkan_types(), description)
+            if kind:
+                dev.integrated = "INTEGRATED" in kind
+            else:
                 dev.integrated = _guess_integrated(description)
             if dev.integrated is None and dev.backend in ("cuda", "rocm"):
                 dev.integrated = False
             dev.vram_gb = _lookup(_vram_table(), description)
         devices.append(dev)
     return tuple(devices)
+
+
+def dedicated_gpu():
+    """The hardware's best GPU build: ('cuda', name) for NVIDIA,
+    ('vulkan', name) for another dedicated GPU, or None (integrated/none).
+    Independent of any sd-cli build; used to decide what to download."""
+    out = _run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+               timeout=30)
+    for line in out.splitlines():
+        line = line.strip()
+        if line and not re.search(r"nvidia-smi|failed|error", line, re.I):
+            return "cuda", line
+    for name, kind in _vulkan_types().items():
+        if "DISCRETE" in kind:
+            return "vulkan", name
+    return None
 
 
 def find_gpus(*clis) -> list:

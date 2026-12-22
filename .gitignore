@@ -12,3 +12,7 @@ data/inputs/*
 data/outputs/*
 !data/inputs/.gitkeep
 !data/outputs/.gitkeep
+
+# Downloaded by `sd_edit.py init` (project-local defaults)
+tools/
+models/
