@@ -1,0 +1,9 @@
+requests
+Pillow
+torch
+torchvision
+psycopg2
+numpy
+simple-lama-inpainting
+ollama
+python-dotenv

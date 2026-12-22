@@ -1,0 +1,14 @@
+# Secrets and local config
+.env
+
+# Python
+.venv/
+.venv.old/
+__pycache__/
+*.pyc
+
+# Photos (user data) — keep the folders, not the contents
+data/inputs/*
+data/outputs/*
+!data/inputs/.gitkeep
+!data/outputs/.gitkeep
