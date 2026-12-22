@@ -13,9 +13,16 @@ before reporting.
 
 ## Reporting a vulnerability
 
-Please **don't** open a public issue for a security problem. Email
-[robertohuru@gmail.com](mailto:robertohuru@gmail.com) with "promptpix
-security" in the subject, and include:
+Please **don't** open a public issue for a security problem. Report it
+privately in one of these ways:
+
+- **Preferred:** use GitHub's
+  [Report a vulnerability](https://github.com/robertohuru/promptpix/security/advisories/new)
+  form (Security tab). Only you and the maintainer can see the report.
+- Or email [robertohuru@gmail.com](mailto:robertohuru@gmail.com) with
+  "promptpix security" in the subject.
+
+Include:
 
 - what the problem is and what an attacker could do with it;
 - the steps or files needed to reproduce it;
