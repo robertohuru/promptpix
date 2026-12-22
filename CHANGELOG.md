@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-22
+
 ### Changed
 
 - `init` warns before downloading a file that has no published SHA-256,
@@ -54,6 +56,7 @@ First release.
   `.env`.
 - README, `.env.example`, MIT license, and generated example images.
 
-[Unreleased]: https://github.com/robertohuru/promptpix/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/robertohuru/promptpix/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/robertohuru/promptpix/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/robertohuru/promptpix/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/robertohuru/promptpix/releases/tag/v0.1.0
